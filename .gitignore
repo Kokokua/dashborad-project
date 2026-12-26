@@ -43,3 +43,4 @@ docs/.build/
 
 # data of `pnpm demo --keep`
 /.data/
+new-game-failed.png

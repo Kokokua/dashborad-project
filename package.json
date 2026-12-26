@@ -14,7 +14,8 @@
     "demo": "node scripts/demo.mjs",
     "play:game": "tsx scripts/play-game.mts",
     "smoke": "tsx scripts/smoke.mts",
-    "course:demo": "tsx scripts/course-demo.mts"
+    "course:demo": "tsx scripts/course-demo.mts",
+    "new:game": "tsx scripts/new-game.mts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

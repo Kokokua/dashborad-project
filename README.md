@@ -75,6 +75,7 @@ pnpm demo
 | `pnpm lint` | รูปแบบโค้ด |
 | `pnpm smoke` | แต่ละบทบาทเปิดได้เฉพาะหน้าของตัวเอง (เปิด `pnpm demo` ก่อน) |
 | `pnpm play:game` | เล่นเกมจนจบใน Microsoft Edge แล้วเช็กผล (เปิด `pnpm demo` ก่อน) |
+| `pnpm new:game` | ต่อเกมที่ 3 ด้วยไฟล์ template กับ API key อย่างเดียว แล้วเปิดดูทุกหน้า ใน Microsoft Edge (เปิด `pnpm demo` ก่อน) |
 | `pnpm course:demo` | LO และความเห็น ตั้งแต่ร่างจนนักศึกษาเห็น ใน Microsoft Edge (เปิด `pnpm demo` ก่อน) |
 
 ## ข้อจำกัด
