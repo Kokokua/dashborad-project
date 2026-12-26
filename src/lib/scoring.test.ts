@@ -2,7 +2,7 @@
 // Run: pnpm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outcomeScore, topicScore, gradeFor, scoreAttempt, practiceSkills, cohortVisible, MIN_COHORT, type TopicDef } from "./scoring";
+import { outcomeScore, passes, topicScore, gradeFor, scoreAttempt, practiceSkills, cohortVisible, MIN_COHORT, type TopicDef } from "./scoring";
 
 test("practise list: only skills below their own target, weakest first, at most 3; empty when all targets are met", () => {
   const s = (id: number, score: number | null, target = 80) => ({ id, score, target });
@@ -97,4 +97,10 @@ test("a learning outcome is the average of its scored topics; null when none is 
   assert.equal(outcomeScore([1, 2], scores), 75);
   assert.equal(outcomeScore([1, 2, 3], scores), 75); // an unscored topic does not count as 0 here
   assert.equal(outcomeScore([3, 99], scores), null);
+});
+
+test("a student passes when the rounded score on the page reaches the mark", () => {
+  assert.equal(passes(59.4, 60), false);
+  assert.equal(passes(59.6, 60), true); // shown as 60
+  assert.equal(passes(100, 100), true);
 });

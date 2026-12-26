@@ -6,7 +6,7 @@ import {
 } from "@/lib/queries";
 import { getDb } from "@/lib/db";
 import { confirmedOutcomes } from "@/lib/outcomes";
-import { outcomeScore, practiceSkills } from "@/lib/scoring";
+import { outcomeScore, passes, practiceSkills } from "@/lib/scoring";
 
 /** Tabs for a student enrolled in several games/courses (D-48, P-38); nothing when there is only one. */
 export function CourseSwitcher({ courses, current, path }: {
@@ -107,11 +107,15 @@ export async function StudentReport({ participantId, courseId, viewer }: {
       {outcomes.length > 0 && (
         <Card title="ผลตาม Learning outcome (LO) ของรายวิชา" sub="สิ่งที่ต้องทำได้หลังเรียน ตามที่อาจารย์ยืนยัน · คะแนนรอบล่าสุด เฉลี่ยจากหัวข้อในเกมที่ตรงกัน กดที่แต่ละข้อเพื่อดูหัวข้อ">
           <ul className="grid gap-2">
-            {outcomes.map((o) => (
+            {outcomes.map((o) => ({ ...o, score: outcomeScore(o.topic_ids, topicScoreById) })).map((o) => (
               <li key={o.id}>
                 <details>
                   <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_9rem] items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-bg">
-                    <span className="min-w-0 break-words font-medium">{o.name}</span><ScoreBar score={outcomeScore(o.topic_ids, topicScoreById)} />
+                    <span className="min-w-0 break-words font-medium">{o.name}{" "}
+                      {o.score != null && (passes(o.score, o.pass_mark)
+                        ? <span className="whitespace-nowrap text-xs font-normal text-good">ผ่านแล้ว</span>
+                        : <span className="whitespace-nowrap text-xs font-normal text-bad">ยังไม่ผ่าน (ต้องได้ {o.pass_mark})</span>)}
+                    </span><ScoreBar score={o.score} />
                   </summary>
                   <ul className="mb-2 ml-4 grid gap-0.5 border-l border-line pl-3">
                     {o.topic_ids.map((id) => (

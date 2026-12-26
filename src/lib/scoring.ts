@@ -46,6 +46,9 @@ export function outcomeScore(topicIds: number[], scores: Map<number, number | nu
   return weightedMean(topicIds.map((id) => ({ score: scores.get(id) ?? null, weight: 1 })));
 }
 
+/** Passed when the score shown on the page (rounded) reaches the mark, so "60" never reads as a fail at 60. */
+export const passes = (score: number, passMark: number) => Math.round(score) >= passMark;
+
 export function gradeFor(score: number, scale: GradeStep[]): string {
   const sorted = [...scale].sort((a, b) => b.minScore - a.minScore);
   return sorted.find((s) => score >= s.minScore)?.grade ?? sorted[sorted.length - 1]?.grade ?? "-";

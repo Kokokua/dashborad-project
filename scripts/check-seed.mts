@@ -342,7 +342,7 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
 
 // ---------------------------------------------------------------- course version: learning outcomes and comments
 {
-  const { confirmedOutcomes, copyOutcomes, deleteOutcome, draftOutcomes, outcomeTopics, saveOutcome } = await import("../src/lib/outcomes");
+  const { confirmedOutcomes, copyOutcomes, deleteOutcome, draftOutcomes, outcomeResults, outcomeTopics, saveOutcome } = await import("../src/lib/outcomes");
   const { addComment, commentsFor, deleteComment } = await import("../src/lib/comments");
   const need = (ok: boolean, what: string) => { if (!ok) throw new Error(`course check failed: ${what}`); };
   const num = async (sql: string) => Number(((await q(sql))[0] as { n: number }).n);
@@ -354,7 +354,17 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   // the demo reset above removed the outcomes of Spot the Scam; the re-import brought the 3 drafts back, confirmed for nobody
   need((await draftOutcomes(db, ge1)).length === 3 && (await confirmedOutcomes(db, ge1)).length === 0, "drafts come back after the template is imported again");
   need((await draftOutcomes(db, anes1)).length === 2 && (await confirmedOutcomes(db, anes1)).length === 2, "Anest section 1 has 2 confirmed, 2 drafts");
-  need((await confirmedOutcomes(db, anes1)).every((o) => o.class_avg != null && o.class_avg >= 0 && o.class_avg <= 100), "class average 0-100");
+  {
+    const los = await confirmedOutcomes(db, anes1), results = await outcomeResults(db, anes1, los);
+    const played = await num(`select count(distinct a.participant_id) n from attempt a join enrollment e on e.participant_id = a.participant_id
+      join activity ac on ac.id = a.activity_id where e.course_id = ${anes1} and ac.game_id = 'anest_sim' and a.status = 'completed'`);
+    need(played > 5 && los.every((o) => results.get(o.id)!.length === played), "every student who finished a round has one score per outcome");
+    need(los.every((o) => o.pass_mark === 60 && results.get(o.id)!.every((r, i, all) => r.score >= 0 && r.score <= 100 && (i === 0 || all[i - 1].score <= r.score))), "scores 0-100, lowest first, pass mark 60 by default");
+    const one = results.get(los[0].id)![0]; // the same number as a plain SQL average over the topics of that student's latest round
+    const sql = (await q(`select avg(tr.score)::float8 n from topic_result tr where tr.topic_id = any('{${los[0].topic_ids}}') and tr.attempt_id =
+      (select a.id from attempt a join activity ac on ac.id = a.activity_id where a.participant_id = '${one.participant_id}' and ac.game_id = 'anest_sim' and a.status = 'completed' order by a.completed_at desc limit 1)`))[0] as { n: number };
+    need(Math.abs(sql.n - one.score) < 1e-9, "the outcome score is the average of its topics in the latest round");
+  }
 
   const [d1, d2] = await draftOutcomes(db, ge1);
   const save = (o: Partial<Parameters<typeof saveOutcome>[1]>) =>
@@ -365,6 +375,7 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await save({ topicIds: [(await outcomeTopics(db, anes1))[0].id] })) !== null, "topics of another game are refused");
   const child = await num("select min(id) n from topic where parent_id is not null");
   need((await save({ courseId: anes1, draftId: undefined, topicIds: [child] })) !== null, "sub-topics are refused");
+  need((await save({ passMark: 0 })) !== null && (await save({ passMark: 101 })) !== null && (await save({ passMark: 60.5 })) !== null, "pass mark 1-100, whole number");
   need((await save({ name: "\u0000 " })) !== null, "a name of only NUL and spaces is empty");
   need((await save({ name: " " })) !== null && (await save({ name: "x".repeat(301) })) !== null, "name length");
   need((await confirmedOutcomes(db, ge1)).length === 0, "refused writes leave nothing behind");
@@ -373,15 +384,15 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await save({ draftId: undefined, name: "LO ที่อาจารย์เพิ่มเอง", topicIds: d2.topic_ids })) === null, "add an own outcome");
   need((await draftOutcomes(db, ge1)).length === 2 && (await draftOutcomes(db, ge2)).length === 3, "confirming in one section does not change another");
   const mine = (await confirmedOutcomes(db, ge1)).find((o) => o.from_game)!;
-  need((await save({ draftId: undefined, outcomeId: mine.id, name: "แก้แล้ว", topicIds: [d1.topic_ids[0]] })) === null, "edit an outcome");
+  need((await save({ draftId: undefined, outcomeId: mine.id, name: "แก้แล้ว", topicIds: [d1.topic_ids[0]], passMark: 75 })) === null, "edit an outcome");
   const edited = (await confirmedOutcomes(db, ge1)).find((o) => o.id === mine.id)!;
-  need(edited.name === "แก้แล้ว" && edited.topic_ids.length === 1, "the edit is stored");
+  need(edited.name === "แก้แล้ว" && edited.topic_ids.length === 1 && edited.pass_mark === 75, "the edit is stored");
   need((await save({ courseId: ge2, draftId: undefined, outcomeId: mine.id })) !== null, "an outcome cannot be edited through another section");
   need((await copyOutcomes(db, { userId: insB, fromCourseId: ge1, toCourseId: ge2 })) !== null, "copy needs the right to edit");
   need((await copyOutcomes(db, { userId: insA, fromCourseId: ge1, toCourseId: anes1 })) !== null, "copy only within one game");
   need((await copyOutcomes(db, { userId: insA, fromCourseId: ge1, toCourseId: ge2 })) === null
     && (await copyOutcomes(db, { userId: insA, fromCourseId: ge1, toCourseId: ge2 })) === null
-    && (await confirmedOutcomes(db, ge2)).length === 2, "copying twice does not duplicate");
+    && (await confirmedOutcomes(db, ge2)).map((o) => o.pass_mark).join() === "75,60", "copying twice does not duplicate, and the pass marks come along");
   need((await deleteOutcome(db, { userId: insB, courseId: ge1, outcomeId: mine.id })) !== null, "delete needs the right to edit");
   await deleteOutcome(db, { userId: insA, courseId: ge1, outcomeId: mine.id });
   need((await draftOutcomes(db, ge1)).length === 3 && (await confirmedOutcomes(db, ge2)).length === 2, "deleting returns the draft and leaves the copy alone");

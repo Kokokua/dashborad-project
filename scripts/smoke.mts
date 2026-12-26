@@ -56,6 +56,9 @@ check("อาจารย์ ก. can confirm drafts of the game team", outA.inc
 check("อาจารย์ ข. sees outcomes read-only", outB.includes("ดู LO ได้อย่างเดียว") && !outB.includes("ยืนยัน LO นี้") && !outB.includes("GE-DL101"));
 check("student cannot open the outcomes page", [303, 307].includes((await get("/instructor/outcomes", stuAnest)).status));
 check("student sees confirmed outcomes only", anestHtml.includes("ผลตาม Learning outcome") && !anestHtml.includes("วินิจฉัยและจัดการเหตุการณ์ระหว่างผ่าตัดได้"));
+const outClean = outA.replaceAll("<!-- -->", "");
+check("outcome page: pass count, coverage table, students to help", /ผ่าน \d+ จาก \d+ คน/.test(outClean) && outClean.includes("ตารางความครอบคลุม") && outClean.includes("ดูคนที่ยังไม่ผ่าน"));
+check("student sees passed or not for each outcome", /ผ่านแล้ว|ยังไม่ผ่าน/.test(anestHtml));
 const NOTE = "ลองทบทวน WHO checklist";
 check("a comment reaches its student and nobody else", anestHtml.includes(NOTE) && !anestHtml.includes("ส่งความเห็น") && !scamMe.includes(NOTE));
 check("a comment stays in its course", !(await (await get("/me?game=spot_the_scam", stuAnest)).text()).includes(NOTE) && !aMultiHtml.includes(NOTE) && aMultiHtml.includes("ส่งความเห็น"));

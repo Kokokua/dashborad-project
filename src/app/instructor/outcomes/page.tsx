@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { getDb, type Db } from "@/lib/db";
-import { confirmedOutcomes, copyOutcomes, deleteOutcome, draftOutcomes, outcomeTopics, saveOutcome, type Draft, type OutcomeTopic } from "@/lib/outcomes";
+import { PASS_MARK, confirmedOutcomes, copyOutcomes, deleteOutcome, draftOutcomes, outcomeResults, outcomeTopics, saveOutcome, type Draft, type OutcomeResult, type OutcomeTopic } from "@/lib/outcomes";
 import { formId } from "@/lib/form";
+import { passes } from "@/lib/scoring";
 import { getPhases, instructorCourses, type Phase } from "@/lib/queries";
-import { Card, PageTitle, ScoreBar, Shell } from "@/components/ui";
+import { Card, PageTitle, ScoreBar, Shell, fmt } from "@/components/ui";
+import { OutcomeCoverage } from "@/components/outcome-coverage";
 import { INSTRUCTOR_NAV } from "../nav";
 
 function done(courseId: number, error: string | null): never {
@@ -31,6 +33,7 @@ async function save(form: FormData) {
   done(courseId, await atomic((tx) => saveOutcome(tx, {
     userId: user.id, courseId, name: String(form.get("name") ?? ""), topicIds: form.getAll("topic").map(formId),
     draftId: formId(form.get("draft")) || undefined, outcomeId: formId(form.get("outcome")) || undefined,
+    passMark: form.has("pass") ? formId(form.get("pass")) : undefined, // 0 when it is not a whole number: refused in saveOutcome
   })));
 }
 
@@ -58,6 +61,7 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
   const db = await getDb();
   const [confirmed, drafts, topics, phases] = await Promise.all([
     confirmedOutcomes(db, course.id), draftOutcomes(db, course.id), outcomeTopics(db, course.id), getPhases(course.game_id)]);
+  const results = await outcomeResults(db, course.id, confirmed);
   const canEdit = user.can_edit_framework;
   const siblings = canEdit ? (await Promise.all(courses.filter((c) => c.id !== course.id && c.game_id === course.game_id)
     .map(async (c) => ({ ...c, n: (await confirmedOutcomes(db, c.id)).length })))).filter((c) => c.n > 0) : [];
@@ -93,9 +97,9 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
             : <ul className="grid gap-3">{drafts.map((d) => <OutcomeForm key={d.id} item={d} kind="draft" {...common} />)}</ul>}
         </Card>
 
-        <Card title={`ยืนยันแล้ว ${confirmed.length} ข้อ`} sub="คะแนนคือค่าเฉลี่ยของ section นี้ จากรอบล่าสุดของแต่ละคน">
+        <Card title={`ยืนยันแล้ว ${confirmed.length} ข้อ`} sub="นับจากรอบล่าสุดของคนที่เล่นจบแล้วใน section นี้">
           {confirmed.length === 0 ? <p className="text-sm text-muted">ยังไม่มี LO ที่ยืนยันแล้ว นักศึกษาจึงยังไม่เห็นผลตาม LO</p>
-            : <ul className="grid gap-3">{confirmed.map((o) => <OutcomeForm key={o.id} item={o} kind="confirmed" avg={o.class_avg} fromGame={o.from_game} {...common} />)}</ul>}
+            : <ul className="grid gap-3">{confirmed.map((o, i) => <OutcomeForm key={o.id} item={o} kind="confirmed" no={i + 1} passMark={o.pass_mark} results={results.get(o.id)} fromGame={o.from_game} {...common} />)}</ul>}
           {siblings.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
               <span className="text-muted">คัดลอกจาก section ที่ยืนยันแล้ว:</span>
@@ -108,6 +112,8 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
             </div>
           )}
         </Card>
+
+        <OutcomeCoverage outcomes={confirmed} topics={topics} phases={phases} />
 
         {canEdit && (
           <Card title="เพิ่ม LO เอง" sub="ใช้เมื่อรายวิชามี LO ที่ทีมเกมไม่ได้เสนอมา">
@@ -126,8 +132,8 @@ const WORDS = {
 };
 
 /** One outcome: short to read, with the editing fields folded away. Fields in a closed <details> are still sent, so "ยืนยัน" works without opening it. */
-function OutcomeForm({ item, kind, avg, fromGame, courseId, topics, phases, canEdit }: {
-  item: Draft; kind: keyof typeof WORDS; avg?: number | null; fromGame?: boolean;
+function OutcomeForm({ item, kind, no, passMark = PASS_MARK, results = [], fromGame, courseId, topics, phases, canEdit }: {
+  item: Draft; kind: keyof typeof WORDS; no?: number; passMark?: number; results?: OutcomeResult[]; fromGame?: boolean;
   courseId: number; topics: OutcomeTopic[]; phases: Phase[]; canEdit: boolean;
 }) {
   const key = `${kind}-${item.id}`;
@@ -142,15 +148,16 @@ function OutcomeForm({ item, kind, avg, fromGame, courseId, topics, phases, canE
       {kind !== "new" && (
         <div className="mb-2 grid items-start gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
           <div>
-            <h3 className="break-words font-medium">{item.name}</h3>
+            <h3 className="break-words font-medium">{no && <span className="text-accent">LO {no} · </span>}{item.name}</h3>
             <p className="mt-1 flex flex-wrap items-center gap-1 text-xs">
               <span className="text-muted">หัวข้อในเกม:</span>
               {chosen.map((t) => <span key={t.id} className="rounded-full bg-accent-soft px-2 py-0.5 text-accent">{t.name}</span>)}
             </p>
           </div>
-          {kind === "confirmed" && <div><span className="mb-1 block text-xs text-muted">เฉลี่ยทั้ง section</span><ScoreBar score={avg ?? null} /></div>}
+          {kind === "confirmed" && <div><span className="mb-1 block text-xs text-muted">เฉลี่ยทั้ง section</span><ScoreBar score={results.length ? results.reduce((a, r) => a + r.score, 0) / results.length : null} /></div>}
         </div>
       )}
+      {kind === "confirmed" && <PassCount results={results} passMark={passMark} courseId={courseId} about={about} />}
       {canEdit && (
         <form action={save} aria-label={`${WORDS[kind].open}: ${about}`} className="grid gap-2">
           <input type="hidden" name="course" value={courseId} />
@@ -176,6 +183,12 @@ function OutcomeForm({ item, kind, avg, fromGame, courseId, topics, phases, canE
                   </fieldset>
                 ))}
               </div>
+              <label className="flex flex-wrap items-center gap-2 text-sm">
+                ผ่านเมื่อได้ตั้งแต่
+                <input type="number" name="pass" defaultValue={passMark} min={1} max={100} step={1} required
+                  className="w-20 rounded border border-field bg-surface px-2 py-1 text-right tabular" />
+                คะแนน (จาก 100)
+              </label>
               {kind !== "draft" && (
                 <div className="flex flex-wrap items-center gap-4">
                   {saveButton}
@@ -191,5 +204,32 @@ function OutcomeForm({ item, kind, avg, fromGame, courseId, topics, phases, canE
         </form>
       )}
     </li>
+  );
+}
+
+/** How many students pass one outcome, and who to help first. */
+function PassCount({ results, passMark, courseId, about }: { results: OutcomeResult[]; passMark: number; courseId: number; about: string }) {
+  if (!results.length) return <p className="mb-2 text-sm text-muted">ยังไม่มีใครใน section นี้เล่นจบ</p>;
+  const below = results.filter((r) => !passes(r.score, passMark));
+  const n = results.length - below.length;
+  return (
+    <div className="mb-2 grid gap-1">
+      <p className="text-sm"><span className="font-semibold tabular">ผ่าน {n} จาก {results.length} คน</span> <span className="text-muted">· เส้นผ่าน {passMark} คะแนน</span></p>
+      <div className="h-2.5 overflow-hidden rounded-full bg-[#f0c9c5]" aria-hidden="true"><div className="h-full bg-good" style={{ width: `${(n / results.length) * 100}%` }} /></div>
+      {below.length > 0 && (
+        <details>
+          <summary className="w-fit cursor-pointer text-sm text-accent" aria-label={`ดูคนที่ยังไม่ผ่าน ${below.length} คน: ${about}`}>ดูคนที่ยังไม่ผ่าน {below.length} คน</summary>
+          <ul className="mt-2 flex flex-wrap gap-2 text-sm">
+            {below.map((r) => (
+              <li key={r.participant_id}>
+                <Link href={`/instructor/students/${r.participant_id}?course=${courseId}`} className="inline-block rounded-lg border border-line px-2 py-1 tabular hover:border-accent">
+                  {r.student_code} <span className="text-bad">{fmt(r.score)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   );
 }

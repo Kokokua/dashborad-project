@@ -12,7 +12,7 @@ export type Db = PGlite;
 const g = globalThis as unknown as { __skillDb?: Promise<Db> };
 
 // 0002_rls.sql is Supabase-only (auth schema); the prototype checks permissions in code instead.
-const MIGRATIONS = ["0001_schema.sql", "0003_competency_per_game.sql", "0004_outcomes_comments.sql"];
+const MIGRATIONS = ["0001_schema.sql", "0003_competency_per_game.sql", "0004_outcomes_comments.sql", "0005_outcome_pass_mark.sql"];
 
 export async function applySchema(db: PGlite) {
   for (const f of MIGRATIONS) await db.exec(readFileSync(path.join(process.cwd(), "supabase", "migrations", f), "utf8"));
