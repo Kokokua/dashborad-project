@@ -6,7 +6,7 @@ import {
 } from "@/lib/queries";
 import { getDb } from "@/lib/db";
 import { confirmedOutcomes } from "@/lib/outcomes";
-import { outcomeScore, passes, practiceSkills } from "@/lib/scoring";
+import { outcomeScore, passes, practiceSkills, type ResultRule } from "@/lib/scoring";
 
 /** Tabs for a student enrolled in several games/courses (D-48, P-38); nothing when there is only one. */
 export function CourseSwitcher({ courses, current, path }: {
@@ -96,7 +96,7 @@ export async function StudentReport({ participantId, courseId, viewer }: {
             ดูที่มาของคะแนนรอบนี้ →
           </Link>
         </>}><GradeBadge grade={r.latest.grade} /></Stat>
-        <Stat label="คะแนนดีที่สุด" value={fmt(r.best?.total)} hint={`รอบที่ ${r.best?.no} จาก ${r.attempts.length} รอบที่เล่นจบ`}>
+        <Stat label="คะแนนดีที่สุด" value={fmt(r.best?.total)} hint={<>รอบที่ {r.best?.no} จาก {r.attempts.length} รอบที่เล่นจบ{r.course.result_format === "su" && <span className="block">S = ได้ตั้งแต่ {r.course.pass_mark} คะแนน</span>}</>}>
           <GradeBadge grade={r.best?.grade} />
         </Stat>
         <Stat label="ถึงเป้าหมายแล้ว" value={`${metTargets}/${comps.length}`} hint="ทักษะที่คะแนนรอบล่าสุดถึงเป้าของทักษะนั้น" />
@@ -189,22 +189,23 @@ export async function StudentReport({ participantId, courseId, viewer }: {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-3" title="แนวโน้มคะแนนรวม" sub="ทุกรอบที่เล่นจบ เส้นประคือเกณฑ์ระดับ A (80) และ C (60) · A–F คือระดับผลการเล่นในเกม ไม่ใช่เกรดวิชา">
+        <Card className="lg:col-span-3" title="แนวโน้มคะแนนรวม" sub={`ทุกรอบที่เล่นจบ${trendNote(r.course)}`}>
           {r.attempts.length > 1
-            ? <TrendChart points={r.attempts.map((a) => ({ label: `รอบ ${a.no}`, total: a.total }))} />
+            ? <TrendChart points={r.attempts.map((a) => ({ label: `รอบ ${a.no}`, total: a.total }))}
+                lines={r.course.result_format === "grade" ? [{ y: 80, label: "A" }, { y: 60, label: "C" }] : r.course.result_format === "su" ? [{ y: r.course.pass_mark, label: "S" }] : []} />
             : <p className="py-8 text-center text-sm text-muted">เล่นอย่างน้อย 2 รอบเพื่อดูแนวโน้ม</p>}
         </Card>
         <Card className="lg:col-span-2" title="ประวัติการเล่น">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-muted"><th scope="col" className="py-1 font-medium">รอบ</th><th scope="col" className="font-medium">วันที่</th><th scope="col" className="text-right font-medium">คะแนน</th><th scope="col" className="text-right font-medium">ระดับ</th><th scope="col" className="no-print text-right font-medium"><span className="sr-only">ที่มาของคะแนน</span></th></tr></thead>
+              <thead><tr className="text-left text-xs text-muted"><th scope="col" className="py-1 font-medium">รอบ</th><th scope="col" className="font-medium">วันที่</th><th scope="col" className="text-right font-medium">คะแนน</th>{r.course.result_format !== "score" && <th scope="col" className="text-right font-medium">ผล</th>}<th scope="col" className="no-print text-right font-medium"><span className="sr-only">ที่มาของคะแนน</span></th></tr></thead>
               <tbody>
                 {[...r.attempts].reverse().map((a) => (
                   <tr key={a.attempt_id} className="border-t border-line">
                     <td className="py-1.5">{a.no}</td>
                     <td>{fmtDate(a.completed_at)}</td>
                     <td className="text-right tabular">{fmt(a.total)}</td>
-                    <td className="text-right"><GradeBadge grade={a.grade} /></td>
+                    {r.course.result_format !== "score" && <td className="text-right"><GradeBadge grade={a.grade} /></td>}
                     <td className="no-print text-right"><Link href={`/attempts/${a.attempt_id}`} className="text-xs text-accent hover:underline" aria-label={`ที่มาของคะแนนรอบ ${a.no}`}>ที่มา</Link></td>
                   </tr>
                 ))}
@@ -317,5 +318,8 @@ export async function StudentReport({ participantId, courseId, viewer }: {
     </div>
   );
 }
+
+const trendNote = (c: ResultRule) => c.result_format === "grade" ? " เส้นประคือเกณฑ์ระดับ A (80) และ C (60) · A–F คือระดับผลการเล่นในเกม ไม่ใช่เกรดวิชา"
+  : c.result_format === "su" ? ` เส้นประคือเส้นผ่าน (${c.pass_mark}) · S/U คือผลการเล่นในเกม ไม่ใช่ผลของวิชา` : "";
 
 const round = (n: number | null | undefined) => (n == null ? null : Math.round(n));

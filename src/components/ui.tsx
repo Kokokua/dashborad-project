@@ -20,11 +20,11 @@ export function band(score: number | null | undefined) {
   return { text: "text-bad", bg: "bg-[#f8e0de]", label: "ควรฝึก" };
 }
 
-export function GradeBadge({ grade, size = "md" }: { grade: string | null | undefined; size?: "md" | "lg" }) {
-  const g = grade ?? "–";
-  const tone = g === "A" || g === "B" ? "bg-[#e3f1e4] text-good" : g === "C" ? "bg-[#fbeed6] text-warn" : g === "–" ? "bg-line/60 text-muted" : "bg-[#f8e0de] text-bad";
-  const sz = size === "lg" ? "h-12 w-12 text-2xl" : "h-7 w-7 text-sm";
-  return <span className={`inline-flex shrink-0 items-center justify-center rounded-md font-semibold ${tone} ${sz}`} role="img" aria-label={`ระดับ ${g}`}>{g}</span>;
+/** A–F or S/U next to a score. Nothing when the section shows the score only, or when there is no result yet. */
+export function GradeBadge({ grade: g }: { grade: string | null | undefined }) {
+  if (!g) return null;
+  const tone = "ABS".includes(g) ? "bg-[#e3f1e4] text-good" : g === "C" ? "bg-[#fbeed6] text-warn" : "bg-[#f8e0de] text-bad";
+  return <span className={`inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1 text-sm font-semibold ${tone}`} role="img" aria-label={`ผล ${g}`}>{g}</span>;
 }
 
 export function Card({ title, sub, children, className = "" }: { title?: string; sub?: string; children: React.ReactNode; className?: string }) {

@@ -49,6 +49,15 @@ export function outcomeScore(topicIds: number[], scores: Map<number, number | nu
 /** Passed when the score shown on the page (rounded) reaches the mark, so "60" never reads as a fail at 60. */
 export const passes = (score: number, passMark: number) => Math.round(score) >= passMark;
 
+/** How a section shows the result of a round (chosen by its instructor). */
+export const RESULT_FORMATS = ["grade", "su", "score"] as const;
+export type ResultFormat = (typeof RESULT_FORMATS)[number];
+export interface ResultRule { result_format: ResultFormat; pass_mark: number }
+
+/** What stands next to the score: the letter, S or U, or nothing. */
+export const resultLabel = (total: number, grade: string, rule: ResultRule): string | null =>
+  rule.result_format === "score" ? null : rule.result_format === "su" ? (passes(total, rule.pass_mark) ? "S" : "U") : grade;
+
 export function gradeFor(score: number, scale: GradeStep[]): string {
   const sorted = [...scale].sort((a, b) => b.minScore - a.minScore);
   return sorted.find((s) => score >= s.minScore)?.grade ?? sorted[sorted.length - 1]?.grade ?? "-";

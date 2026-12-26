@@ -1,7 +1,9 @@
 // MOCK data for the course demo: some drafts already confirmed and two comments, so every page has something to show.
-// Goes through the same functions as the web pages. Section 2 and the trial section stay empty to demonstrate confirm and copy.
+// Goes through the same functions as the web pages. Section 2 and the trial section have no outcomes, to demonstrate confirm and copy;
+// GE-DL101 section 2 shows its results as S/U, so both formats can be compared.
 import type { PGlite } from "@electric-sql/pglite";
 import { addComment } from "./comments";
+import { setResultFormat } from "./courses";
 import { draftOutcomes, saveOutcome } from "./outcomes";
 
 type Q = Pick<PGlite, "query">;
@@ -23,4 +25,6 @@ export async function seedCourse(db: Q) {
       "select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = $1", [student])).id;
     must(await addComment(db, { userId, courseId, participantId, body }));
   }
+  const su = (await one<{ id: number }>("select id from course where code = 'GE-DL101' and section = '2'", [])).id;
+  must(await setResultFormat(db, { userId, courseId: su, format: "su", passMark: 60 }));
 }

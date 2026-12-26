@@ -27,12 +27,12 @@ export async function GET(req: Request) {
   if (allRounds) {
     const { list, skills } = await courseRounds(course.id);
     const score = new Map(skills.map((s) => [`${s.attempt_id}:${s.competency_id}`, s.score]));
-    header = ["student_code", "round_no", "completed_at", "total", "grade", ...skillCols];
+    header = ["student_code", "round_no", "completed_at", "total", "result", ...skillCols];
     lines = list.map((a) => [a.student_code, a.no, day(a.completed_at), a.total, a.grade, ...comps.map((c) => score.get(`${a.attempt_id}:${c.id}`))]);
   } else {
     const o = await courseOverview(course.id);
     const heat = new Map(o.heat.map((h) => [`${h.participant_id}:${h.competency_id}`, h.score]));
-    header = ["student_code", "attempts", "latest_total", "grade", "previous_total", "best_total", "average_total", "last_played", ...skillCols];
+    header = ["student_code", "attempts", "latest_total", "result", "previous_total", "best_total", "average_total", "last_played", ...skillCols];
     lines = o.students.map((s) => [
       s.student_code, s.attempts, s.latest, s.grade, s.previous, s.best, s.average?.toFixed(1), day(s.last_played),
       ...comps.map((c) => heat.get(`${s.participant_id}:${c.id}`)),

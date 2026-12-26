@@ -89,6 +89,16 @@ const huge = formOf(aMultiHtml, "ส่งความเห็น"); huge.set("
 check("a course id out of range is not a server error", (await fetch(`${URL}/instructor/students/${multiPid}`, { method: "POST", redirect: "manual", headers: { cookie: insA }, body: huge })).status < 500);
 const trialAfter = await (await get(trialPath, insA)).text(), noteAfter = await (await get(`/instructor/students/${multiPid}?game=spot_the_scam`, insA)).text();
 check("nothing was written by the refused posts", trialAfter.includes("รอตรวจ 3 ข้อ") && !trialAfter.includes("LO จากคนที่ไม่มีสิทธิ์") && !noteAfter.includes("ความเห็นจากคนที่ไม่มีสิทธิ์"));
+// result format of a section (GE-DL101 sec 2 is seeded as S/U)
+const ge2 = outClean.match(/outcomes\?course=(\d+)"[^>]*>GE-DL101 sec 2</)?.[1];
+const suPage = async () => (await (await get(`/instructor?course=${ge2}`, insA)).text()).replaceAll("<!-- -->", "");
+const su = await suPage(), suStudent = await (await get("/me?game=spot_the_scam", await as(77))).text();
+check("a section can show S/U: instructor and student", /aria-label="ผล [SU]"/.test(su) && !/aria-label="ผล [A-F]"/.test(su) && /aria-label="ผล [SU]"/.test(suStudent) && !/aria-label="ผล [A-F]"/.test(suStudent));
+const suCsv = (await (await get(`/instructor/export?course=${ge2}`, insA)).text()).split("\r\n");
+check("CSV follows the format of the section", suCsv[0].includes("latest_total,result,") && suCsv.slice(1).some((l) => /^\d+,\d+,\d+,[SU],/.test(l)) && !suCsv.some((l) => /^\d+,\d+,\d+,[A-F],/.test(l)));
+const formatForm = formOf(su, "บันทึกรูปแบบผล"); formatForm.set("format", "score");
+const formatByB = await post303("/instructor", insB, formatForm), formatByStudent = await post303("/instructor", stuAnest, formatForm);
+check("the format cannot be changed by another instructor or a student", formatByB.includes("error=") && formatByStudent.endsWith("/me") && /aria-label="ผล [SU]"/.test(await suPage()), `${formatByB} ${formatByStudent}`);
 const nextEvil = (await get("/demo-login?user=2&next=//evil.example")).headers.get("location") ?? "";
 check("demo-login ignores an off-site next", !nextEvil.includes("evil.example"), nextEvil);
 

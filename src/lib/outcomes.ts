@@ -83,8 +83,8 @@ export async function saveOutcome(db: Q, o: SaveOutcome): Promise<string | null>
   let id: number | undefined;
   if (o.outcomeId) {
     id = (await db.query<{ id: number }>(
-      "update learning_outcome set name = $3, confirmed_by = $4, confirmed_at = now(), pass_mark = $5 where id = $1 and course_id = $2 returning id",
-      [o.outcomeId, o.courseId, name, o.userId, passMark])).rows[0]?.id;
+      "update learning_outcome set name = $3, confirmed_by = $4, confirmed_at = now(), pass_mark = coalesce($5, pass_mark) where id = $1 and course_id = $2 returning id",
+      [o.outcomeId, o.courseId, name, o.userId, o.passMark ?? null])).rows[0]?.id;
     if (!id) return "ไม่พบ learning outcome นี้ในรายวิชา";
     await db.query("delete from outcome_topic where outcome_id = $1", [id]);
   } else {

@@ -2,7 +2,7 @@
 // Run: pnpm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outcomeScore, passes, topicScore, gradeFor, scoreAttempt, practiceSkills, cohortVisible, MIN_COHORT, type TopicDef } from "./scoring";
+import { outcomeScore, passes, resultLabel, topicScore, gradeFor, scoreAttempt, practiceSkills, cohortVisible, MIN_COHORT, type TopicDef } from "./scoring";
 
 test("practise list: only skills below their own target, weakest first, at most 3; empty when all targets are met", () => {
   const s = (id: number, score: number | null, target = 80) => ({ id, score, target });
@@ -103,4 +103,11 @@ test("a student passes when the rounded score on the page reaches the mark", () 
   assert.equal(passes(59.4, 60), false);
   assert.equal(passes(59.6, 60), true); // shown as 60
   assert.equal(passes(100, 100), true);
+});
+
+test("each section shows a letter, S/U with its own pass mark, or the score only", () => {
+  assert.equal(resultLabel(65, "C", { result_format: "grade", pass_mark: 60 }), "C");
+  assert.equal(resultLabel(65, "C", { result_format: "su", pass_mark: 60 }), "S");
+  assert.equal(resultLabel(65, "C", { result_format: "su", pass_mark: 70 }), "U");
+  assert.equal(resultLabel(65, "C", { result_format: "score", pass_mark: 60 }), null);
 });

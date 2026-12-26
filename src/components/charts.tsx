@@ -65,15 +65,18 @@ export function SkillRadarSwitch({ skills, phases, youLabel = "ผลล่า�
   );
 }
 
-export function TrendChart({ points }: { points: { label: string; total: number }[] }) {
+/** lines: horizontal marks of the section's result format, e.g. A at 80 or the S/U pass mark */
+export function TrendChart({ points, lines }: { points: { label: string; total: number }[]; lines: { y: number; label: string }[] }) {
   return (
     <ResponsiveContainer width="100%" height={240}>
       <LineChart data={points} margin={{ top: 10, right: 16, bottom: 0, left: -16 }}>
         <CartesianGrid stroke={C.grid} strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey="label" tick={tick} />
         <YAxis domain={[0, 100]} ticks={[0, 50, 60, 70, 80, 100]} tick={tick} />
-        <ReferenceLine y={80} stroke={C.good} strokeDasharray="4 4" label={{ value: "A", fill: C.good, fontSize: 11, position: "right" }} />
-        <ReferenceLine y={60} stroke={C.warn} strokeDasharray="4 4" label={{ value: "C", fill: C.warn, fontSize: 11, position: "right" }} />
+        {lines.map((l) => {
+          const color = l.label === "C" ? C.warn : C.good;
+          return <ReferenceLine key={l.label} y={l.y} stroke={color} strokeDasharray="4 4" label={{ value: l.label, fill: color, fontSize: 11, position: "right" }} />;
+        })}
         <Tooltip formatter={round} />
         <Line type="monotone" dataKey="total" name="คะแนนรวม" stroke={C.accent} strokeWidth={2.5} dot={{ r: 4, fill: C.accent }} activeDot={{ r: 6 }} />
       </LineChart>
@@ -81,11 +84,11 @@ export function TrendChart({ points }: { points: { label: string; total: number 
   );
 }
 
-const GRADE_COLOR: Record<string, string> = { A: C.good, B: C.good, C: C.warn, D: C.bad, F: C.bad };
+const GRADE_COLOR: Record<string, string> = { A: C.good, B: C.good, C: C.warn, D: C.bad, F: C.bad, S: C.good, U: C.bad };
 
 type GradeStudent = { id: string; code: string; total: number | null };
 
-/** grade distribution; a bar or the button under it lists who is in that grade (R6-6) */
+/** distribution of A–F, S/U or score ranges; a bar or the button under it lists who is in it (R6-6) */
 export function GradeBars({ data, courseId }: { data: { grade: string; n: number; students: GradeStudent[] }[]; courseId: number }) {
   const [sel, setSel] = useState<string | null>(null);
   const picked = data.find((d) => d.grade === sel);
@@ -98,11 +101,11 @@ export function GradeBars({ data, courseId }: { data: { grade: string; n: number
           <YAxis allowDecimals={false} tick={tick} />
           <Tooltip formatter={(v) => [`${v} คน (กดเพื่อดูรายชื่อ)`, "จำนวน"]} />
           <Bar dataKey="n" radius={[4, 4, 0, 0]} cursor="pointer" onClick={(_, i) => setSel(data[i]?.grade ?? null)}>
-            {data.map((d) => <Cell key={d.grade} fill={GRADE_COLOR[d.grade] ?? C.muted} fillOpacity={sel && sel !== d.grade ? 0.35 : 1} />)}
+            {data.map((d) => <Cell key={d.grade} fill={GRADE_COLOR[d.grade] ?? C.accent} fillOpacity={sel && sel !== d.grade ? 0.35 : 1} />)}
           </Bar>
         </BarChart>
       </ResponsiveContainer>
-      <div className="no-print mt-2 flex flex-wrap gap-1.5" role="group" aria-label="ดูรายชื่อตามระดับ">
+      <div className="no-print mt-2 flex flex-wrap gap-1.5" role="group" aria-label="ดูรายชื่อตามผล">
         {data.map((d) => (
           <button key={d.grade} type="button" aria-pressed={sel === d.grade} disabled={d.n === 0}
             onClick={() => setSel(sel === d.grade ? null : d.grade)}
@@ -113,7 +116,7 @@ export function GradeBars({ data, courseId }: { data: { grade: string; n: number
       </div>
       {picked && (
         <div className="mt-2 rounded-lg border border-line p-2" aria-live="polite">
-          <p className="mb-1 text-xs text-muted">ระดับ {picked.grade} ({picked.n} คน) · กดรหัสเพื่อดูรายคน</p>
+          <p className="mb-1 text-xs text-muted">{picked.grade} ({picked.n} คน) · กดรหัสเพื่อดูรายคน</p>
           <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
             {picked.students.map((s) => (
               <li key={s.id}><Link href={`/instructor/students/${s.id}?course=${courseId}`} className="text-accent tabular hover:underline">{s.code}</Link>

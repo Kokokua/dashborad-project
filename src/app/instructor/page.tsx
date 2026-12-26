@@ -1,10 +1,16 @@
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { setResultFormat } from "@/lib/courses";
+import { getDb } from "@/lib/db";
+import { formId } from "@/lib/form";
 import { courseOverview, getCompetencies, instructorCourses, type StudentRow } from "@/lib/queries";
 import { Card, GradeBadge, PageTitle, ScoreBar, Shell, Stat, fmt, fmtDate } from "@/components/ui";
 import { GradeBars, SkillRadarSwitch } from "@/components/charts";
 import { Heatmap } from "@/components/heatmap";
 import { getPhases } from "@/lib/queries";
+import { ResultFormatForm } from "@/components/result-format";
 import { INSTRUCTOR_NAV } from "./nav";
 
 const AT_RISK_SCORE = 60;
@@ -18,10 +24,22 @@ function riskReasons(s: StudentRow): string[] {
   return out;
 }
 
-export default async function InstructorPage({ searchParams }: { searchParams: Promise<{ course?: string; game?: string }> }) {
+async function saveFormat(form: FormData) {
+  "use server";
+  const user = await requireRole("instructor");
+  const courseId = formId(form.get("course"));
+  const error = await setResultFormat(await getDb(), { userId: user.id, courseId, format: String(form.get("format") ?? ""), passMark: formId(form.get("pass")) });
+  if (!error) revalidatePath("/", "layout");
+  redirect(`/instructor?course=${courseId}&${error ? `error=${encodeURIComponent(error)}` : "saved=1"}`);
+}
+
+/** Bars of the distribution card: letters, S and U, or score ranges, as the section shows its results. */
+const RANGES = [["80–100", 80], ["70–79", 70], ["60–69", 60], ["50–59", 50], ["0–49", 0]] as const;
+
+export default async function InstructorPage({ searchParams }: { searchParams: Promise<{ course?: string; game?: string; saved?: string; error?: string }> }) {
   const user = await requireRole("instructor");
   const courses = await instructorCourses(user.id);
-  const { course: courseParam, game: gameParam } = await searchParams;
+  const { course: courseParam, game: gameParam, saved, error } = await searchParams;
   // one tab per game (R-31), then the sections of that game's courses
   const games = [...new Map(courses.map((c) => [c.game_id, { id: c.game_id, name: c.game_name }])).values()];
   const course = courses.find((c) => String(c.id) === courseParam)
@@ -36,8 +54,10 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
   const avgLatest = played.length ? played.reduce((a, s) => a + (s.latest ?? 0), 0) / played.length : null;
   const atRisk = o.students.map((s) => ({ s, why: riskReasons(s) })).filter((x) => x.why.length)
     .sort((a, b) => (a.s.latest ?? -1) - (b.s.latest ?? -1));
-  const grades = ["A", "B", "C", "D", "F"].map((g) => {
-    const who = played.filter((s) => s.grade === g).sort((a, b) => (a.latest ?? 0) - (b.latest ?? 0));
+  const format = course.result_format;
+  const groupOf = (s: StudentRow) => (format === "score" ? RANGES.find(([, min]) => (s.latest ?? 0) >= min)![0] : s.grade);
+  const grades = (format === "score" ? RANGES.map(([name]) => name) : format === "su" ? ["S", "U"] : ["A", "B", "C", "D", "F"]).map((g) => {
+    const who = played.filter((s) => groupOf(s) === g).sort((a, b) => (a.latest ?? 0) - (b.latest ?? 0));
     return { grade: g, n: who.length, students: who.map((s) => ({ id: s.participant_id, code: s.student_code, total: s.latest })) };
   });
 
@@ -88,6 +108,10 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
         }
       />
 
+      {saved && <p role="status" className="mb-4 rounded-md bg-[#e3f1e4] px-3 py-2 text-sm text-good">บันทึกรูปแบบผลแล้ว นักศึกษาใน section นี้เห็นแบบใหม่ทันที</p>}
+      {error && <p role="alert" className="mb-4 rounded-md bg-[#f8e0de] px-3 py-2 text-sm text-bad">ไม่ได้บันทึก: {error}</p>}
+      <ResultFormatForm key={course.id} courseId={course.id} rule={course} action={saveFormat} />
+
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="นักศึกษาในรายวิชา" value={course.students} hint={`เล่นจบแล้ว ${played.length} คน`} />
@@ -104,7 +128,8 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
               phases={phases.map((p) => ({ label: p.name, you: r(cohortPhase.get(p.id)) }))} />
           </Card>
           <div className="grid gap-4 lg:col-span-2">
-            <Card title="การกระจายระดับผลการเล่น" sub="รอบล่าสุดของแต่ละคน · A–F คือระดับผลการเล่นในเกม ไม่ใช่เกรดวิชา · กดแท่งหรือปุ่มระดับเพื่อดูรายชื่อ">
+            <Card title={format === "score" ? "การกระจายคะแนน" : "การกระจายผลการเล่น"}
+              sub={`รอบล่าสุดของแต่ละคน${format === "score" ? "" : ` · ${format === "su" ? "S/U" : "A–F"} คือผลการเล่นในเกม ไม่ใช่ผลของวิชา`} · กดแท่งหรือปุ่มเพื่อดูรายชื่อ`}>
               <GradeBars data={grades} courseId={course.id} />
             </Card>
             <Card title="หัวข้อที่รุ่นทำได้น้อยที่สุด" sub="ใช้วางแผนสอนเสริม">

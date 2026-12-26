@@ -402,6 +402,17 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
     suggested_outcomes: [{ name: "x", topics: ["no_such_topic"] }] }, { dryRun: true });
   need(!badTpl.ok && badTpl.errors.some((e) => e.includes("suggested_outcomes.0")), "a template with an unknown topic in suggested_outcomes is refused");
 
+  const { setResultFormat } = await import("../src/lib/courses");
+  const fmtOf = async (id: number) => (await q(`select result_format f, pass_mark m from course where id = ${id}`))[0] as { f: string; m: number };
+  const set = (o: Partial<Parameters<typeof setResultFormat>[1]>) => setResultFormat(db, { userId: insB, courseId: anes2, format: "su", passMark: 70, ...o });
+  need((await fmtOf(anes1)).f === "grade" && (await fmtOf(ge2)).f === "su", "A–F by default, GE-DL101 section 2 shows S/U");
+  need((await set({ courseId: anes1 })) !== null && (await fmtOf(anes1)).f === "grade", "an instructor of another section cannot change the format");
+  need((await set({ userId: await num("select min(id) n from app_user where role = 'student'") })) !== null, "a student cannot change the format");
+  need((await set({ format: "x" })) !== null && (await set({ passMark: 0 })) !== null, "only the three formats, pass mark 1-100");
+  need((await set({})) === null && (await fmtOf(anes2)).f === "su" && (await fmtOf(anes2)).m === 70, "the section's own instructor can, without the right to edit criteria");
+  await set({ format: "grade", passMark: 60 });
+  console.log("ok: the result format belongs to one section and only its instructors change it");
+
   const pid = async (code: string) => ((await q(`select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = '${code}'`))[0] as { id: string }).id;
   const [s3, s30] = [await pid("679990003"), await pid("679990030")]; // section 1 and section 2 of Anest
   need((await commentsFor(db, s3, anes1)).length === 1 && (await commentsFor(db, s3, ge1)).length === 0, "a comment belongs to one course");

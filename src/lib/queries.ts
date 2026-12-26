@@ -1,5 +1,6 @@
 // Read models for the dashboards. Numeric columns are cast to float8 so they arrive as JS numbers.
 import { rows, one } from "./db";
+import { resultLabel, type ResultRule } from "./scoring";
 import { LATEST_IN_COURSE } from "./sql";
 
 export { MIN_COHORT, cohortVisible } from "./scoring";
@@ -24,12 +25,13 @@ export const getPhases = (gameId: string) =>
 
 // ---------------- student report ----------------
 
-export interface AttemptRow { attempt_id: string; completed_at: string; total: number; grade: string; no: number }
+/** `grade` is what the section shows next to the score: A–F, S or U, or null when it shows the score only. */
+export interface AttemptRow { attempt_id: string; completed_at: string; total: number; grade: string | null; no: number }
 export interface ScoreRow { id: number; score: number | null }
 export interface TopicScore { topic_id: number; code: string; name: string; phase_id: number; parent_id: number | null; score: number | null; raw: number | null; metric: string | null; min: number | null; max: number | null }
 
-export interface CourseRow { course_id: number; code: string; name: string; section: string; term: string; game_id: string; game_name: string }
-const COURSE_FROM = `select c.id as course_id, c.code, c.name, c.section, c.term, c.game_id, g.name as game_name
+export interface CourseRow extends ResultRule { course_id: number; code: string; name: string; section: string; term: string; game_id: string; game_name: string }
+const COURSE_FROM = `select c.id as course_id, c.code, c.name, c.section, c.term, c.game_id, c.result_format, c.pass_mark, g.name as game_name
      from enrollment e join course c on c.id = e.course_id join game g on g.id = c.game_id`;
 
 /** Every course a student is enrolled in: one student can play several games (D-48, P-38). */
@@ -55,13 +57,13 @@ export async function studentReport(participantId: string, courseId?: number) {
   const course = courses.find((c) => c.course_id === courseId) ?? courses[0];
   if (!course) return null;
 
-  const attempts = await rows<AttemptRow>(
+  const attempts = (await rows<AttemptRow & { grade: string }>(
     `select a.id as attempt_id, a.completed_at, r.total_score::float8 as total, r.grade,
             row_number() over (order by a.completed_at, a.id)::int as no
      from attempt a join attempt_result r on r.attempt_id = a.id
      join activity ac on ac.id = a.activity_id
      where a.participant_id = $1 and ac.game_id = $2 order by a.completed_at, a.id`,
-    [participantId, course.game_id]);
+    [participantId, course.game_id])).map((a) => ({ ...a, grade: resultLabel(a.total, a.grade, course) }));
   const latest = attempts.at(-1) ?? null;
   const previous = attempts.at(-2) ?? null;
 
@@ -100,10 +102,12 @@ export async function attemptTrace(attemptId: string) {
   const head = await one<{
     attempt_id: string; participant_id: string; status: string; started_at: string; completed_at: string | null;
     game_id: string; game_name: string; activity: string; total: number | null; grade: string | null;
-  }>(
+  } & ResultRule>(
     `select a.id as attempt_id, a.participant_id, a.status, a.started_at, a.completed_at, g.id as game_id, g.name as game_name,
-            ac.code as activity, r.total_score::float8 as total, r.grade
+            ac.code as activity, r.total_score::float8 as total, r.grade, coalesce(c.result_format, 'grade') as result_format, coalesce(c.pass_mark, 60) as pass_mark
      from attempt a join activity ac on ac.id = a.activity_id join game g on g.id = ac.game_id
+     left join lateral (select c.* from enrollment e join course c on c.id = e.course_id
+       where e.participant_id = a.participant_id and c.game_id = ac.game_id order by c.id limit 1) c on true -- the section decides how the result is shown
      left join attempt_result r on r.attempt_id = a.id where a.id = $1`, [attemptId]);
   if (!head) return null;
   const [events, topics, skills, mapping] = await Promise.all([
@@ -125,7 +129,7 @@ export async function attemptTrace(attemptId: string) {
   const i = rounds.indexOf(attemptId);
   const round = i < 0 ? { no: null, of: rounds.length, prev: null, next: null, latest: rounds.at(-1) ?? null }
     : { no: i + 1, of: rounds.length, prev: rounds[i - 1] ?? null, next: rounds[i + 1] ?? null, latest: rounds.at(-1)! };
-  return { ...head, events, topics, skills, mapping, round };
+  return { ...head, grade: head.total != null && head.grade ? resultLabel(head.total, head.grade, head) : null, events, topics, skills, mapping, round };
 }
 
 /** phase score = mean of the phase's top-level topic scores */
@@ -158,8 +162,8 @@ export async function cohortAverages(courseId: number) {
 // ---------------- instructor ----------------
 
 export async function instructorCourses(userId: number) {
-  return rows<{ id: number; code: string; name: string; section: string; term: string; game_id: string; game_name: string; students: number }>(
-    `select c.id, c.code, c.name, c.section, c.term, c.game_id, g.name as game_name,
+  return rows<{ id: number; code: string; name: string; section: string; term: string; game_id: string; game_name: string; students: number } & ResultRule>(
+    `select c.id, c.code, c.name, c.section, c.term, c.game_id, c.result_format, c.pass_mark, g.name as game_name,
             (select count(*)::int from enrollment e where e.course_id = c.id) as students
      from course c join course_instructor ci on ci.course_id = c.id join game g on g.id = c.game_id
      where ci.user_id = $1 order by c.id`, [userId]);
@@ -181,8 +185,12 @@ export interface StudentRow {
   best: number | null; average: number | null;
 }
 
+const ruleOf = async (courseId: number) =>
+  (await one<ResultRule>("select result_format, pass_mark from course where id = $1", [courseId])) ?? { result_format: "grade" as const, pass_mark: 60 };
+
 export async function courseOverview(courseId: number) {
-  const students = await rows<StudentRow>(
+  const rule = await ruleOf(courseId);
+  const students = (await rows<StudentRow>(
     `with done as (
        select a.participant_id, a.id, a.completed_at, r.total_score::float8 as total, r.grade,
               row_number() over (partition by a.participant_id order by a.completed_at desc, a.id desc) as rn
@@ -199,7 +207,8 @@ export async function courseOverview(courseId: number) {
             (select max(total) from done d where d.participant_id = p.id) as best,
             (select avg(total)::float8 from done d where d.participant_id = p.id) as average
      from enrollment e join participant p on p.id = e.participant_id join app_user u on u.id = p.user_id
-     where e.course_id = $1 order by u.student_code`, [courseId]);
+     where e.course_id = $1 order by u.student_code`, [courseId]))
+    .map((s) => ({ ...s, grade: s.latest != null && s.grade ? resultLabel(s.latest, s.grade, rule) : null }));
 
   const heat = await rows<{ participant_id: string; competency_id: number; score: number | null }>(
     `with ${LATEST_IN_COURSE}
@@ -223,7 +232,8 @@ export async function courseRounds(courseId: number) {
   const from = `from enrollment e join participant p on p.id = e.participant_id join app_user u on u.id = p.user_id
      join attempt a on a.participant_id = p.id join attempt_result r on r.attempt_id = a.id join activity ac on ac.id = a.activity_id`;
   const where = "where e.course_id = $1 and ac.game_id = (select game_id from course where id = $1)";
-  const [list, skills] = await Promise.all([
+  const [rule, list, skills] = await Promise.all([
+    ruleOf(courseId),
     rows<{ attempt_id: string; student_code: string; no: number; completed_at: string; total: number; grade: string }>(
       `select a.id as attempt_id, u.student_code, a.completed_at, r.total_score::float8 as total, r.grade,
               row_number() over (partition by a.participant_id order by a.completed_at, a.id)::int as no
@@ -232,7 +242,7 @@ export async function courseRounds(courseId: number) {
       `select a.id as attempt_id, cr.competency_id, cr.score::float8 as score
        ${from} join competency_result cr on cr.attempt_id = a.id ${where}`, [courseId]),
   ]);
-  return { list, skills };
+  return { list: list.map((a) => ({ ...a, grade: resultLabel(a.total, a.grade, rule) })), skills };
 }
 
 // ---------------- admin ----------------
