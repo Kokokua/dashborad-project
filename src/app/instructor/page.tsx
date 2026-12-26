@@ -87,6 +87,9 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
             title="1 แถวต่อรอบที่เล่นจบ">
             CSV ทุกรอบ
           </a>
+          <Link href={`/instructor/import?course=${course.id}`} className="no-print rounded-lg border border-accent bg-surface px-3 py-1.5 text-sm text-accent hover:bg-accent-soft">
+            นำเข้าผลจาก CSV
+          </Link>
           {games.length > 1 && (
             <nav className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-sm" aria-label="เลือกเกม">
               {games.map((g) => (

@@ -72,6 +72,7 @@ export default async function AttemptTrace({ params }: { params: Promise<{ id: s
   const skillEx = skillExs.find((x) => x.from.length >= 2) ?? skillExs.find((x) => x.from.length === 1);
 
   const r = t.round;
+  const fromCsv = t.events.some((e) => e.event_id === "csv:start"); // entered by the instructor, not sent by the game
   // M-1 (D-48): sub-topics the game did not send count as 0, but only in a scored round
   // (a round still being played, or one with nothing reported, has no score at all; its raw values are written
   // to topic_result only when the round is scored, so an open round would always read "0 of y" here)
@@ -86,7 +87,7 @@ export default async function AttemptTrace({ params }: { params: Promise<{ id: s
     <Shell user={user} nav={nav}>
       <Link href={back.href} className="no-print text-sm text-accent hover:underline">{back.label}</Link>
       <PageTitle title={r.no != null ? `ที่มาของคะแนน รอบที่ ${r.no} จาก ${r.of}` : finishedNoScore ? "ที่มาของคะแนน (รอบที่จบแต่ไม่มีคะแนน)" : "ที่มาของคะแนน (รอบที่ยังไม่จบ)"} game={t.game_name}
-        sub={`${who} · ${t.completed_at ? `เล่นจบ ${fmtDateTime(t.completed_at)}` : `เริ่ม ${fmtDateTime(t.started_at)}`}`}
+        sub={`${who}${fromCsv ? " · นำเข้าจากไฟล์ CSV" : ""} · ${t.completed_at ? `เล่นจบ ${fmtDateTime(t.completed_at)}` : `เริ่ม ${fmtDateTime(t.started_at)}`}`}
         right={t.total != null && (
           <div className="flex items-center gap-2"><span className="text-sm text-muted">คะแนนรวมรอบนี้</span>
             <span className="text-2xl font-semibold tabular">{fmt(t.total)}</span><GradeBadge grade={t.grade} /></div>

@@ -476,6 +476,24 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await answerRequest(db, staff2, { id: reqB.id, status: "done", answer: "เปิดให้แล้ว" })) === null, "staff answer");
   const doneB = (await requestsFor(db, uB))[0];
   need(doneB.status === "done" && doneB.answer === "เปิดให้แล้ว" && doneB.handled_by!.includes("คนที่ 2") && (await openRequests(db)) === 1, "the instructor sees the status, the answer and who gave it");
+  // results from a CSV file: the same rounds give the same scores as the Event API
+  const { importResults } = await import("../src/lib/import-results");
+  const imp = (user: typeof uA, text: string, dryRun = false, course = ge1) => db.transaction((tx) => importResults(tx, { user, courseId: course, text, dryRun }));
+  const api = (await q(`select a.id, u.student_code, r.total_score::float8 as total, (select jsonb_object_agg(e.payload->>'topic', e.payload->'value') from event e where e.attempt_id = a.id and e.type = 'topic_completed') as v
+    from attempt a join attempt_result r on r.attempt_id = a.id join participant p on p.id = a.participant_id join app_user u on u.id = p.user_id join enrollment en on en.participant_id = p.id
+    where en.course_id = ${anes1} and a.id in (select a2.id from attempt a2 join activity ac on ac.id = a2.activity_id where ac.game_id = 'anest_sim') limit 1`))[0] as { student_code: string; total: number; v: Record<string, number> };
+  const codes = Object.keys(api.v), csv = `student_code,completed_at,${codes.join(",")}\n${api.student_code},2026-12-02 09:00,${codes.map((c) => api.v[c]).join(",")}\n`;
+  const nAtt = () => num("select count(*) n from attempt"), n0 = await nAtt();
+  need(!(await imp(uB, csv, false, anes1)).ok, "only an instructor of the section can import");
+  need(!(await imp(uA, csv.replace(api.student_code, "679990030"), false, anes1)).ok, "only students of the section");
+  need(!(await imp(uA, `${csv}${api.student_code},2026-12-03,x\n`, false, anes1)).ok && (await nAtt()) === n0, "one wrong line: nothing is saved");
+  const dry = await imp(uA, csv, true, anes1);
+  need(dry.ok && dry.rounds === 1 && (await nAtt()) === n0, "check first writes nothing");
+  need((await imp(uA, csv, false, anes1)).ok && (await nAtt()) === n0 + 1, "import one round");
+  const again = await imp(uA, csv, false, anes1);
+  need(again.ok && again.rounds === 0 && again.already === 1 && (await nAtt()) === n0 + 1, "the same file twice adds nothing");
+  need((await num(`select r.total_score::float8 n from attempt_result r join event e on e.attempt_id = r.attempt_id where e.event_id = 'csv:start'`)) === api.total, "an imported round scores the same as the round the game sent");
+  console.log("ok: CSV import is for own sections, all-or-nothing, adds a file once, and scores like the Event API");
   console.log("ok: requests go from an instructor to staff, with a status and one answer, and stay between them");
   console.log("ok: staff make sections, instructor accounts and the edit right; rosters are all-or-nothing, own sections only, and withdrawing keeps the rounds");
   console.log("ok: criteria changes need the right and a reason; the history has who, why, before and after; scores follow");

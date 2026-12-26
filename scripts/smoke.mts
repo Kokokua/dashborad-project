@@ -139,6 +139,9 @@ const SAMPLE = "ขอเปิด section 3";
 check("a request is seen by staff and its writer only", reqStaff.includes(SAMPLE) && reqA.includes(SAMPLE) && !reqB.includes(SAMPLE) && (await get("/requests", stuAnest)).headers.get("location") === "/me");
 const answerForm = formOf(reqStaff, 'name="request"'); answerForm.set("status", "done"); answerForm.set("answer", "ตอบแทนเจ้าหน้าที่");
 check("an instructor cannot answer by posting the form", (await post303("/requests", insA, answerForm)).endsWith("/instructor") && !(await (await get("/requests", insA)).text()).includes("ตอบแทนเจ้าหน้าที่"));
+// CSV import page
+check("import page: own section only, lists the topic codes", (await (await get(`/instructor/import?course=${ge2}`, insA)).text()).includes("respond_order")
+  && (await get(`/instructor/import?course=${ge2}`, insB)).headers.get("location") === "/instructor" && (await get(`/instructor/import?course=${ge2}`, stuAnest)).headers.get("location") === "/me");
 const nextEvil = (await get("/demo-login?user=2&next=//evil.example")).headers.get("location") ?? "";
 check("demo-login ignores an off-site next", !nextEvil.includes("evil.example"), nextEvil);
 

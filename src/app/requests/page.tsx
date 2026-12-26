@@ -81,7 +81,7 @@ function RequestRow({ r, staff }: { r: StaffRequest; staff: boolean }) {
       </div>
       <p className="mt-1 text-xs text-muted">{staff && `${r.who} · `}{r.course ?? "เรื่องทั่วไป"} · {fmtDateTime(r.created_at)}</p>
       {r.answer && <p className="mt-2 whitespace-pre-wrap break-words rounded-lg border-l-4 border-accent bg-accent-soft/50 px-3 py-2">{r.answer}</p>}
-      {r.handled_by && <p className="mt-1 text-xs text-muted">ตอบโดย {r.handled_by} · {fmtDateTime(r.updated_at)}</p>}
+      {r.handled_by && <p className="mt-1 text-xs text-muted">อัปเดตโดย {r.handled_by} · {fmtDateTime(r.updated_at)}</p>}
       {staff && (
         <details className="mt-2" open={r.status === "waiting"}>
           <summary className="w-fit cursor-pointer text-accent" aria-label={`ตอบหรือเปลี่ยนสถานะ: ${r.body.slice(0, 60)}`}>ตอบหรือเปลี่ยนสถานะ</summary>
