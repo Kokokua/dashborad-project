@@ -13,7 +13,7 @@ const arg = (name: string, fallback = "") => { const i = process.argv.indexOf(`-
 const BASE = arg("dashboard", "http://localhost:3000").replace(/\/$/, "");
 const VIDEO = arg("video");
 const STUDENT = { user: 77, code: "679990126" }; // section 2, has played
-const NOTE = "รอบนี้ด่าน SMS ดีแล้ว ลองฝึกดูชื่อเว็บไซต์อีกครั้งก่อนเรียนสัปดาห์หน้า";
+const NOTE = "ตรวจเว็บไซต์ปลอมได้ครบแล้ว ลองฝึกเรื่อง SMS ธนาคารปลอมอีกครั้งก่อนเรียนสัปดาห์หน้า";
 
 const browser = await chromium.launch({ channel: "msedge" });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

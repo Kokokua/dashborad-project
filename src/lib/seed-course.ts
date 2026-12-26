@@ -13,7 +13,7 @@ export async function seedCourse(db: Q) {
 
   for (const [gameId, student, body] of [
     ["anest_sim", "679990003", "รอบล่าสุดดีขึ้นแล้ว ลองทบทวน WHO checklist แล้วเล่นอีกรอบก่อนเรียนครั้งหน้า"],
-    ["spot_the_scam", "679990111", "ลองดูชื่อเว็บไซต์ให้ครบทุกตัวก่อนกดลิงก์ แล้วเล่นด่าน 2 อีกครั้ง"],
+    ["spot_the_scam", "679990111", "ด่าน 1 และ 2 ทำได้ครบแล้ว ลองทบทวนลำดับการรับมือในด่าน 3 อีกครั้ง"],
   ]) {
     const courseId = (await one<{ id: number }>("select id from course where game_id = $1 and section = '1'", [gameId])).id;
     for (const d of (await draftOutcomes(db, courseId)).slice(0, 2)) {
