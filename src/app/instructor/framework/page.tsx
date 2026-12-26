@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { MAX_REASON, criteriaGames, criteriaHistory, criteriaMapping, criteriaTopics, mayEditCriteria, saveCriteria, type CriteriaChange, type CriteriaTopic } from "@/lib/criteria";
 import { atomic, getDb } from "@/lib/db";
+import { clearFrameworkCache } from "@/lib/ingest";
 import Link from "next/link";
 import { getCompetencies, getPhases } from "@/lib/queries";
 import { Card, PageTitle, Shell, fmtDateTime } from "@/components/ui";
@@ -13,7 +14,8 @@ async function saveFramework(form: FormData) {
   "use server";
   const user = await requireRole("instructor", "admin");
   const gameId = String(form.get("game") ?? "");
-  const error = await atomic((tx) => saveCriteria(tx, { user, gameId, form, reason: String(form.get("reason") ?? "") }));
+  // the finally: if scoring throws halfway, the cache must not keep the criteria that were just rolled back
+  const error = await atomic((tx) => saveCriteria(tx, { user, gameId, form, reason: String(form.get("reason") ?? "") })).finally(clearFrameworkCache);
   if (!error) revalidatePath("/", "layout");
   redirect(`/instructor/framework?game=${encodeURIComponent(gameId)}&${error ? `error=${encodeURIComponent(error)}` : "saved=1"}`);
 }
