@@ -1,0 +1,152 @@
+import Link from "next/link";
+import { requireRole } from "@/lib/auth";
+import { courseOverview, getCompetencies, instructorCourses, type StudentRow } from "@/lib/queries";
+import { Card, GradeBadge, PageTitle, ScoreBar, Shell, Stat, fmt, fmtDate } from "@/components/ui";
+import { GradeBars, SkillRadarSwitch } from "@/components/charts";
+import { Heatmap } from "@/components/heatmap";
+import { getPhases } from "@/lib/queries";
+import { INSTRUCTOR_NAV } from "./nav";
+
+const AT_RISK_SCORE = 60;
+const DROP = 5;
+
+function riskReasons(s: StudentRow): string[] {
+  const out: string[] = [];
+  if (s.attempts === 0) out.push("ยังไม่เคยเล่นจบ");
+  if (s.latest != null && s.latest < AT_RISK_SCORE) out.push(`คะแนนล่าสุดต่ำกว่า ${AT_RISK_SCORE}`);
+  if (s.latest != null && s.previous != null && s.latest - s.previous <= -DROP) out.push(`ลดลง ${s.previous - s.latest} คะแนน`);
+  return out;
+}
+
+export default async function InstructorPage({ searchParams }: { searchParams: Promise<{ course?: string; game?: string }> }) {
+  const user = await requireRole("instructor");
+  const courses = await instructorCourses(user.id);
+  const { course: courseParam, game: gameParam } = await searchParams;
+  // one tab per game (R-31), then the sections of that game's courses
+  const games = [...new Map(courses.map((c) => [c.game_id, { id: c.game_id, name: c.game_name }])).values()];
+  const course = courses.find((c) => String(c.id) === courseParam)
+    ?? courses.find((c) => c.game_id === gameParam) ?? courses[0];
+
+  if (!course) {
+    return <Shell user={user} nav={INSTRUCTOR_NAV}><Card><p className="text-muted">ยังไม่มีรายวิชาที่คุณสอน · รอเจ้าหน้าที่ผูกวิชาให้ (ต้นแบบยังไม่มีหน้าผูกวิชา)</p></Card></Shell>;
+  }
+
+  const [o, comps, phases] = await Promise.all([courseOverview(course.id), getCompetencies(course.game_id), getPhases(course.game_id)]);
+  const played = o.students.filter((s) => s.attempts > 0);
+  const avgLatest = played.length ? played.reduce((a, s) => a + (s.latest ?? 0), 0) / played.length : null;
+  const atRisk = o.students.map((s) => ({ s, why: riskReasons(s) })).filter((x) => x.why.length)
+    .sort((a, b) => (a.s.latest ?? -1) - (b.s.latest ?? -1));
+  const grades = ["A", "B", "C", "D", "F"].map((g) => {
+    const who = played.filter((s) => s.grade === g).sort((a, b) => (a.latest ?? 0) - (b.latest ?? 0));
+    return { grade: g, n: who.length, students: who.map((s) => ({ id: s.participant_id, code: s.student_code, total: s.latest })) };
+  });
+
+  const cohortComp = new Map(o.cohort.competency.map((c) => [c.competency_id, c.score]));
+  const cohortPhase = new Map(o.cohort.phase.map((p) => [p.phase_id, p.score]));
+  const heat = new Map(o.heat.map((h) => [`${h.participant_id}:${h.competency_id}`, h.score]));
+  const heatRows = o.students.map((s) => ({
+    id: s.participant_id, code: s.student_code, latest: s.latest, grade: s.grade, best: s.best, average: s.average,
+    attempts: s.attempts, lastPlayed: fmtDate(s.last_played), skills: comps.map((c) => heat.get(`${s.participant_id}:${c.id}`) ?? null),
+  }));
+  const weakest = comps.map((c) => ({ c, s: cohortComp.get(c.id) })).filter((x) => x.s != null).sort((a, b) => a.s! - b.s!)[0];
+
+  return (
+    <Shell user={user} nav={INSTRUCTOR_NAV}>
+      <PageTitle
+        title="ภาพรวมรุ่น"
+        game={course.game_name}
+        sub={`${course.code} ${course.name} · ภาค ${course.term} · ผลรอบล่าสุดของแต่ละคน`}
+        right={
+          <div className="flex flex-wrap items-center gap-2">
+          <a href={`/instructor/export?course=${course.id}`} className="no-print rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+            title="1 แถวต่อคน: คะแนนล่าสุด ดีที่สุด เฉลี่ย และทักษะ">
+            ดาวน์โหลด CSV คะแนนรายคน
+          </a>
+          <a href={`/instructor/export?course=${course.id}&rounds=all`} className="no-print rounded-lg border border-accent bg-surface px-3 py-1.5 text-sm text-accent hover:bg-accent-soft"
+            title="1 แถวต่อรอบที่เล่นจบ">
+            CSV ทุกรอบ
+          </a>
+          {games.length > 1 && (
+            <nav className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-sm" aria-label="เลือกเกม">
+              {games.map((g) => (
+                <Link key={g.id} href={`/instructor?game=${g.id}`} aria-current={g.id === course.game_id ? "page" : undefined}
+                  className={`rounded-md px-3 py-1 ${g.id === course.game_id ? "bg-accent text-white" : "text-muted hover:text-accent"}`}>
+                  {g.name}
+                </Link>
+              ))}
+            </nav>
+          )}
+          <nav className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-sm" aria-label="เลือก section">
+            {courses.filter((c) => c.game_id === course.game_id).map((c) => (
+              <Link key={c.id} href={`/instructor?course=${c.id}`} aria-current={c.id === course.id ? "page" : undefined}
+                className={`rounded-md px-3 py-1 ${c.id === course.id ? "bg-accent text-white" : "text-muted hover:text-accent"}`}>
+                sec {c.section}
+              </Link>
+            ))}
+          </nav>
+          </div>
+        }
+      />
+
+      <div className="grid gap-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="นักศึกษาในรายวิชา" value={course.students} hint={`เล่นจบแล้ว ${played.length} คน`} />
+          <Stat label="คะแนนเฉลี่ยรอบล่าสุด" value={fmt(avgLatest)} hint="เฉลี่ยจากคนที่เล่นแล้ว" />
+          <Stat label="ควรติดตาม" value={<span className={atRisk.length ? "text-bad" : ""}>{atRisk.length}</span>} hint={`คะแนน < ${AT_RISK_SCORE}, ลดลง ≥ ${DROP} หรือยังไม่เล่นจบ`} />
+          <Stat label="ทักษะที่รุ่นอ่อนที่สุด" value={<span className="text-lg">{weakest?.c.name ?? "–"}</span>}
+            hint={weakest ? `เฉลี่ย ${fmt(weakest.s)} คะแนน` : undefined} />
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-5">
+          <Card className="lg:col-span-3" title="ทักษะเฉลี่ยของรุ่น" sub={`ค่าเฉลี่ยรอบล่าสุดของ ${o.cohort.n} คน`}>
+            <SkillRadarSwitch youLabel="ค่าเฉลี่ยรุ่น" showCohort={false}
+              skills={comps.map((c) => ({ label: c.short_name, you: r(cohortComp.get(c.id)), target: c.target }))}
+              phases={phases.map((p) => ({ label: p.name, you: r(cohortPhase.get(p.id)) }))} />
+          </Card>
+          <div className="grid gap-4 lg:col-span-2">
+            <Card title="การกระจายระดับผลการเล่น" sub="รอบล่าสุดของแต่ละคน · A–F คือระดับผลการเล่นในเกม ไม่ใช่เกรดวิชา · กดแท่งหรือปุ่มระดับเพื่อดูรายชื่อ">
+              <GradeBars data={grades} courseId={course.id} />
+            </Card>
+            <Card title="หัวข้อที่รุ่นทำได้น้อยที่สุด" sub="ใช้วางแผนสอนเสริม">
+              <ul className="grid gap-1.5">
+                {o.hardest.map((t) => (
+                  <li key={t.topic_id} className="grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-2 text-sm">
+                    <span className="min-w-0 break-words" title={`${t.name} (${t.phase})`}>{t.name}<span className="text-xs text-muted"> · {t.phase}</span></span>
+                    <ScoreBar score={t.score} />
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </div>
+        </div>
+
+        <Card title="นักศึกษาที่ควรติดตาม"
+          sub={`เข้าข้อใดข้อหนึ่ง: คะแนนรอบล่าสุดต่ำกว่า ${AT_RISK_SCORE} · ลดลงจากรอบก่อนตั้งแต่ ${DROP} คะแนน · ยังไม่เคยเล่นจบ (กฎตายตัว ไม่ใช่การทำนาย) · เรียงจากคะแนนล่าสุดต่ำไปสูง คลิกเพื่อดูรายละเอียดรายคน`}>
+          {atRisk.length === 0 ? <p className="text-sm text-muted">ไม่มี</p> : (
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {atRisk.map(({ s, why }) => (
+                <li key={s.participant_id}>
+                  <Link href={`/instructor/students/${s.participant_id}?course=${course.id}`} className="flex items-start gap-3 rounded-lg border border-line p-3 hover:border-accent">
+                    <GradeBadge grade={s.grade} />
+                    <span className="min-w-0">
+                      <span className="block font-medium tabular">{s.student_code} <span className="text-sm text-muted">· {fmt(s.latest)} คะแนน</span></span>
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        {why.map((w) => <span key={w} className="rounded-full bg-[#f8e0de] px-2 py-0.5 text-xs text-bad">{w}</span>)}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Heatmap ทักษะรายคน" sub="แถว = นักศึกษา · คอลัมน์ = ทักษะของรอบล่าสุด · กดหัวคอลัมน์เพื่อเรียง กดรหัสเพื่อดูรายคน · สีเขียว ≥ 80, เหลือง 60–79, แดง < 60">
+          <Heatmap rows={heatRows} courseId={course.id} skills={comps.map((c) => ({ name: c.name, title: c.name_en }))} />
+        </Card>
+      </div>
+    </Shell>
+  );
+}
+
+const r = (n: number | null | undefined) => (n == null ? null : Math.round(n));

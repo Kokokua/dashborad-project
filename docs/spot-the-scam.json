@@ -1,0 +1,53 @@
+{
+  "_note": "เกณฑ์ของเกม mock \"Spot the Scam\" (D-27) ใช้สาธิตว่าเกมใด ๆ ต่อกับ dashboard ได้ด้วย template นี้ · ข้อมูลสมมติทั้งหมด",
+  "game": {
+    "id": "spot_the_scam",
+    "name": "Spot the Scam",
+    "description": "เกมฝึกรู้ทันมิจฉาชีพออนไลน์ (เกม mock สาธิต) ใช้ในวิชาความฉลาดรู้ทางดิจิทัล (สมมติ)"
+  },
+  "activities": [
+    { "code": "spot_the_scam:main", "name": "Spot the Scam: 3 ด่าน" }
+  ],
+  "phases": [
+    {
+      "code": "sms",
+      "name": "ด่าน 1: SMS และแชตหลอก",
+      "topics": [
+        { "code": "sms_bank", "name": "SMS ธนาคารปลอม", "metric": "retry", "min": 0, "max": 2 },
+        { "code": "sms_parcel", "name": "พัสดุตกค้าง", "metric": "retry", "min": 0, "max": 2 },
+        { "code": "sms_invest", "name": "ชวนลงทุนผลตอบแทนสูง", "metric": "retry", "min": 0, "max": 2 }
+      ]
+    },
+    {
+      "code": "web",
+      "name": "ด่าน 2: เว็บไซต์ปลอม",
+      "topics": [
+        { "code": "web_url", "name": "ตรวจชื่อเว็บไซต์ (URL)", "metric": "retry", "min": 0, "max": 3 },
+        { "code": "web_redflag", "name": "สังเกตจุดผิดปกติบนหน้าเว็บ", "metric": "retry", "min": 0, "max": 3 }
+      ]
+    },
+    {
+      "code": "respond",
+      "name": "ด่าน 3: โดนหลอกแล้วทำอะไร",
+      "topics": [
+        { "code": "respond_order", "name": "เรียงลำดับการรับมือ", "metric": "move", "min": 3, "max": 10 }
+      ]
+    }
+  ],
+  "competencies": [
+    { "code": "detect", "name": "ตรวจจับสัญญาณหลอกลวง", "short_name": "ตรวจจับ", "name_en": "Spot scam signals",
+      "description": "แยกข้อความ ลิงก์ และหน้าเว็บที่หลอกลวงออกจากของจริง" },
+    { "code": "protect", "name": "ปกป้องข้อมูลส่วนตัว", "short_name": "ปกป้องข้อมูล", "name_en": "Protect personal data",
+      "description": "ไม่ให้รหัสผ่าน OTP หรือข้อมูลบัญชีกับช่องทางที่ไม่น่าเชื่อถือ" },
+    { "code": "respond", "name": "รับมือเมื่อถูกหลอก", "short_name": "รับมือ", "name_en": "Respond when scammed",
+      "description": "อายัดบัญชี แจ้งความ เปลี่ยนรหัสผ่าน และเตือนคนใกล้ตัวตามลำดับ" }
+  ],
+  "mapping": {
+    "sms_bank": ["detect", "protect"],
+    "sms_parcel": ["detect"],
+    "sms_invest": ["detect"],
+    "web_url": ["protect"],
+    "web_redflag": ["detect", "protect"],
+    "respond_order": ["respond"]
+  }
+}

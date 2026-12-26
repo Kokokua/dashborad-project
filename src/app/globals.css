@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+/* Clinical, calm palette: ink + teal accent; semantic colours kept separate from the accent. */
+:root {
+  --bg: #f3f6f6;
+  --surface: #ffffff;
+  --ink: #14232a;
+  --muted: #5a6b72;
+  --line: #d9e2e3;
+  --field: #7d8d94; /* form field border: 3.4:1 on white (WCAG 1.4.11), --line is decorative only */
+  --accent: #0d6f66;
+  --accent-soft: #dff0ec;
+  --cohort: #9a6b1f;
+  --good: #256b29;
+  --warn: #8a5200;
+  --bad: #b3261e;
+  --star: #8f6700; /* 5.5:1 on white */
+  /* framework editor column groups: tint = cell background, edge = swatch / header rule */
+  --grp-range: #e7eefa;
+  --grp-range-edge: #3b64a8;
+  --grp-weight: #fbf0da;
+  --grp-weight-edge: #a8741f;
+  --grp-map: var(--accent-soft);
+  --grp-map-edge: var(--accent);
+  --grp-target: #eee8fa;
+  --grp-target-edge: #6a4fa8;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-cohort: var(--cohort);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-star: var(--star);
+  --color-grp-range: var(--grp-range);
+  --color-grp-range-edge: var(--grp-range-edge);
+  --color-grp-weight: var(--grp-weight);
+  --color-grp-weight-edge: var(--grp-weight-edge);
+  --color-grp-map: var(--grp-map);
+  --color-grp-map-edge: var(--grp-map-edge);
+  --color-grp-target: var(--grp-target);
+  --color-grp-target-edge: var(--grp-target-edge);
+  --font-sans: var(--font-body), "Leelawadee UI", system-ui, sans-serif;
+  --font-display: var(--font-head), var(--font-body), system-ui, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+  main { max-width: none !important; padding: 0 !important; }
+  section { break-inside: avoid; }
+}

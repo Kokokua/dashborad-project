@@ -1,0 +1,341 @@
+// Smoke check: build the in-memory DB exactly like the app does and print a few aggregates.
+// Run: pnpm check:seed
+import { PGlite } from "@electric-sql/pglite";
+import { applySchema } from "../src/lib/db";
+import { seedDatabase } from "../src/lib/seed";
+
+const db = new PGlite();
+await applySchema(db);
+const t0 = Date.now();
+await seedDatabase(db);
+console.log(`seed: ${Date.now() - t0} ms`);
+
+const q = async (sql: string) => (await db.query(sql)).rows;
+console.log(await q(`select
+  (select count(*) from app_user where role='student') students,
+  (select count(*) from attempt) attempts,
+  (select count(*) from attempt where status='completed') completed,
+  (select count(*) from event) events,
+  (select count(*) from ingest_log where status='rejected') rejected,
+  (select count(*) from topic where metric is not null) leaf_topics`));
+console.log(await q(`select grade, count(*)::int n, round(avg(total_score),1) avg from attempt_result group by grade order by grade`));
+console.log(await q(`select c.name, round(avg(cr.score),1) avg from competency_result cr join competency c on c.id=cr.competency_id group by c.name, c.sort order by c.sort`));
+const leaked = await q(`select count(*)::int n from event where payload::text ~ '67999'`);
+if ((leaked[0] as { n: number }).n !== 0) throw new Error("student code leaked into event payloads");
+console.log("ok: no student codes stored in play events");
+
+// rejected events must not leave a half-created attempt behind
+const { ingestEvent, rescoreGame } = await import("../src/lib/ingest");
+const before = Number((await q("select count(*)::int n from attempt"))[0].n);
+const r = await ingestEvent(db, "anest_sim", {
+  participant: { student_code: "679990001" }, activity: "anest_sim:case1", attempt: crypto.randomUUID(),
+  event: "topic_completed", event_id: "nope-1", occurred_at: new Date().toISOString(), payload: { topic: "nope", value: 1 },
+});
+const after = Number((await q("select count(*)::int n from attempt"))[0].n);
+if (r.ok || after !== before) throw new Error("rejected event created an attempt");
+console.log("ok: rejected event leaves no attempt");
+
+// editing the framework and re-scoring changes results (stricter WHO checklist -> lower safety scores)
+const avgSafety = async () => Number((await q(`select avg(cr.score)::float8 s from competency_result cr
+  join competency c on c.id = cr.competency_id where c.code = 'safety'`))[0].s);
+const s0 = await avgSafety();
+await db.query("update topic set max_value = 6 where code = 'who_checklist'");
+const n = await rescoreGame(db, "anest_sim");
+const s1 = await avgSafety();
+if (!(s1 < s0)) throw new Error(`rescore did not lower safety (${s0} -> ${s1})`);
+console.log(`ok: rescored ${n} attempts, safety avg ${s0.toFixed(1)} -> ${s1.toFixed(1)}`);
+
+// the Excel transcription is complete: every leaf has a valid range, every top-level topic feeds a skill
+const badLeaves = await q(`select code from topic where metric is not null and (min_value is null or max_value is null or max_value <= min_value)`);
+const unmapped = await q(`select t.code from topic t where t.parent_id is null
+  and not exists (select 1 from topic_competency tc where tc.topic_id = t.id)
+  and not exists (select 1 from topic c join topic_competency tc on tc.topic_id = c.id where c.parent_id = t.id)`);
+if (badLeaves.length || unmapped.length) throw new Error(`framework gaps: ${JSON.stringify({ badLeaves, unmapped })}`);
+console.log("ok: every leaf topic has a valid min/max and every top-level topic maps to a skill");
+
+// a new game can be added from a JSON template and scored without code changes
+const { importFramework } = await import("../src/lib/import-framework");
+const { readFileSync: read } = await import("node:fs");
+const tpl = JSON.parse(read("docs/framework-template.json", "utf8"));
+const bad = await importFramework(db, { ...tpl, mapping: { nope: ["crisis"] } });
+if (bad.ok) throw new Error("template with a bad mapping was accepted");
+// mapping may only use the game's own declared skills, and skill codes must be unique (R-28)
+const undeclared = await importFramework(db, { ...tpl, mapping: { ...tpl.mapping, cs_fluid: ["safety"] } });
+const dupSkill = await importFramework(db, { ...tpl, competencies: [...tpl.competencies, tpl.competencies[0]] });
+if (undeclared.ok || !undeclared.errors.some((e) => e.includes("safety"))) throw new Error("mapping to an undeclared skill was accepted");
+if (dupSkill.ok || !dupSkill.errors.some((e) => e.includes("รหัสทักษะซ้ำ"))) throw new Error("duplicate skill code was accepted");
+// P-28: "check before adding" reports what would be added and writes nothing
+const countFor = async () => Number((await q(`select (select count(*) from topic where game_id = '${tpl.game.id}')
+  + (select count(*) from competency where game_id = '${tpl.game.id}') + (select count(*) from phase where game_id = '${tpl.game.id}')
+  + (select count(*) from activity where game_id = '${tpl.game.id}') as n`))[0].n);
+const beforeDry = await countFor();
+const dry = await importFramework(db, tpl, { dryRun: true });
+if (!dry.ok || !dry.dryRun || dry.summary.topics !== 7 || dry.summary.skills !== tpl.competencies.length || (await countFor()) !== beforeDry) {
+  throw new Error(`dry run wrong or it wrote rows: ${JSON.stringify({ dry, beforeDry, after: await countFor() })}`);
+}
+console.log(`ok: checking a template first writes nothing and reports ${dry.summary.phases} phases, ${dry.summary.topics} topics, ${dry.summary.skills} skills, ${dry.summary.links} links`);
+const imp = await importFramework(db, tpl);
+if (!imp.ok) throw new Error("template import failed: " + imp.errors.join("; "));
+const again = await importFramework(db, tpl);
+if (again.ok) throw new Error("importing the same game twice was accepted");
+const att = crypto.randomUUID();
+const base = { participant: { student_code: "679990001" }, activity: "circulatory_shock:case1", attempt: att };
+const at = new Date().toISOString();
+await ingestEvent(db, "circulatory_shock", { ...base, event: "attempt_started", event_id: "start", occurred_at: at, payload: {} });
+for (const [topic, value] of [["cs_vital_signs", 0], ["cs_perfusion", 1], ["cs_shock_type", 2], ["cs_fluid", 0], ["cs_vasopressor", 3], ["cs_monitoring", 4]] as const) {
+  const res = await ingestEvent(db, "circulatory_shock", { ...base, event: "topic_completed", event_id: `topic-${topic}`, occurred_at: at, payload: { topic, value } });
+  if (!res.ok) throw new Error(res.reason);
+}
+await ingestEvent(db, "circulatory_shock", { ...base, event: "attempt_completed", event_id: "end", occurred_at: at, payload: {} });
+const res2 = (await q(`select total_score::float8 t, grade from attempt_result where attempt_id = '${att}'`))[0] as { t: number; grade: string } | undefined;
+// top-level: vital 100, perfusion 66.7, shock type 50, resuscitation mean(100, 0) = 50, monitoring 100 -> 73 (B)
+if (!res2) throw new Error("new game attempt was not scored");
+console.log(`ok: imported ${imp.topics} topics for a new game from docs/framework-template.json and scored an attempt (${res2.t}, ${res2.grade})`);
+
+// each game owns its skills: the template's skills are separate rows, and its results use only them (R-28)
+const skillCounts = await q(`select game_id, count(*)::int n from competency group by game_id order by game_id`);
+const foreign = await q(`select count(*)::int n from competency_result cr join competency c on c.id = cr.competency_id
+  where cr.attempt_id = '${att}' and c.game_id <> 'circulatory_shock'`);
+const counts = Object.fromEntries(skillCounts.map((r) => [(r as { game_id: string }).game_id, (r as { n: number }).n]));
+if (counts.anest_sim !== 7 || counts.circulatory_shock !== 4 || (foreign[0] as { n: number }).n !== 0) {
+  throw new Error(`per-game skills broken: ${JSON.stringify({ counts, foreign })}`);
+}
+console.log("ok: each game has its own skills (anest_sim 7, circulatory_shock 4) and scores only into them");
+
+// re-sending an event with the same event_id is acknowledged but not stored twice (safe retries)
+const retryAttempt = crypto.randomUUID();
+const ev = { participant: { student_code: "679990002" }, activity: "anest_sim:case1", attempt: retryAttempt,
+  event: "topic_completed", event_id: "evt-1", occurred_at: new Date().toISOString(), payload: { topic: "npo", value: 1 } };
+const first = await ingestEvent(db, "anest_sim", ev);
+const second = await ingestEvent(db, "anest_sim", ev);
+const stored = Number((await q(`select count(*)::int n from event where attempt_id = '${retryAttempt}'`))[0].n);
+if (!first.ok || !second.ok || !("duplicate" in second && second.duplicate) || stored !== 1) {
+  throw new Error(`idempotency failed: ${JSON.stringify({ first, second, stored })}`);
+}
+console.log("ok: a re-sent event (same event_id) is acknowledged once and stored once");
+
+// D-48 (P-1/T-4): event_id is required, and occurred_at may be at most 1 day ahead (clock drift is fine, days ahead is not)
+const strictBase = { participant: { student_code: "679990002" }, activity: "anest_sim:case1", event: "attempt_started", payload: {} };
+const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+const noId = await ingestEvent(db, "anest_sim", { ...strictBase, attempt: crypto.randomUUID(), occurred_at: inHours(0) });
+const farAhead = await ingestEvent(db, "anest_sim", { ...strictBase, attempt: crypto.randomUUID(), event_id: "start", occurred_at: inHours(48) });
+const drift = await ingestEvent(db, "anest_sim", { ...strictBase, attempt: crypto.randomUUID(), event_id: "start", occurred_at: inHours(1) });
+if (noId.ok || !("reason" in noId && noId.reason.includes("event_id")) || farAhead.ok
+  || !("reason" in farAhead && farAhead.reason.includes("อนาคต")) || !drift.ok) {
+  throw new Error(`event_id / future date rule failed: ${JSON.stringify({ noId, farAhead, drift })}`);
+}
+console.log("ok: an event without event_id is refused, a date 2 days ahead is refused, 1 hour ahead is accepted");
+
+// Spot the Scam demo game: own 3 skills, a class with strong and weak players, audience accounts not yet played (R-29)
+const scamSkills = Number((await q(`select count(*)::int n from competency where game_id = 'spot_the_scam'`))[0].n);
+// latest attempt per student, as the instructor page shows it
+const grades = await q(`with latest as (
+    select distinct on (a.participant_id) a.participant_id, r.total_score
+    from attempt a join attempt_result r on r.attempt_id = a.id join activity ac on ac.id = a.activity_id
+    where ac.game_id = 'spot_the_scam' order by a.participant_id, a.completed_at desc)
+  select c.section, min(l.total_score)::float8 lo, max(l.total_score)::float8 hi, count(*)::int n
+  from latest l join enrollment e on e.participant_id = l.participant_id join course c on c.id = e.course_id and c.game_id = 'spot_the_scam'
+  group by c.section order by c.section`) as { section: string; lo: number; hi: number; n: number }[];
+const enrolled = await q(`select c.section, count(*)::int n, count(a.id)::int played from course c
+  join enrollment e on e.course_id = c.id left join attempt a on a.participant_id = e.participant_id
+  where c.game_id = 'spot_the_scam' group by c.section order by c.section`) as { section: string; n: number; played: number }[];
+const trial = enrolled.find((s) => s.section === "ทดลองเล่น");
+const unplayedClass = Number((await q(`select count(*)::int n from app_user u join participant p on p.user_id = u.id
+  where u.student_code in ('679990118', '679990133') and not exists (select 1 from attempt a where a.participant_id = p.id)
+  and exists (select 1 from enrollment e join course c on c.id = e.course_id where e.participant_id = p.id and c.section in ('1', '2'))`))[0].n);
+const spread = grades.length === 2 && grades.every((g) => g.hi >= 80 && g.lo < 60);
+if (scamSkills !== 3 || !spread || trial?.n !== 10 || trial.played !== 0 || unplayedClass !== 2) {
+  throw new Error(`Spot the Scam seed wrong: ${JSON.stringify({ scamSkills, grades, enrolled, unplayedClass })}`);
+}
+console.log(`ok: Spot the Scam has 3 skills, both sections span ${grades.map((g) => `${g.lo}-${g.hi}`).join(" / ")}, 10 audience accounts in 'ทดลองเล่น' unplayed, 2 class students never played`);
+
+// a round of another game must not count in a course of this game (instructor overview, CSV)
+const g = globalThis as unknown as { __skillDb?: Promise<PGlite> };
+g.__skillDb = Promise.resolve(db);
+const { courseOverview } = await import("../src/lib/queries");
+const anestCourse = Number((await q(`select c.id from course c join enrollment e on e.course_id = c.id join participant p on p.id = e.participant_id
+  join app_user u on u.id = p.user_id where u.student_code = '679990003' and c.game_id = 'anest_sim' limit 1`))[0].id);
+const rowFor = async () => (await courseOverview(anestCourse)).students.find((s) => s.student_code === "679990003")!;
+const beforeRow = await rowFor();
+const scamAtt = crypto.randomUUID();
+const scamBase = { participant: { student_code: "679990003" }, activity: "spot_the_scam:main", attempt: scamAtt, occurred_at: new Date().toISOString() };
+await ingestEvent(db, "spot_the_scam", { ...scamBase, event: "attempt_started", event_id: "start", payload: {} });
+await ingestEvent(db, "spot_the_scam", { ...scamBase, event: "topic_completed", event_id: "topic-sms_bank", payload: { topic: "sms_bank", value: 2 } });
+await ingestEvent(db, "spot_the_scam", { ...scamBase, event: "attempt_completed", event_id: "end", payload: {} });
+const afterRow = await rowFor();
+if (afterRow.attempts !== beforeRow.attempts || afterRow.latest !== beforeRow.latest) {
+  throw new Error(`another game's round leaked into the Anest overview: ${JSON.stringify({ beforeRow, afterRow })}`);
+}
+console.log(`ok: a Spot the Scam round by an Anest student leaves the Anest overview unchanged (${afterRow.attempts} rounds, latest ${afterRow.latest})`);
+
+// P-25: a round that is left open gets no score; later events with the same attempt id continue it (resume),
+// and it is scored only when attempt_completed arrives
+const openAtt = crypto.randomUUID();
+const scamEv = (event: string, event_id: string, payload: object) => ({
+  participant: { student_code: "679990120" }, activity: "spot_the_scam:main", attempt: openAtt, event, event_id,
+  occurred_at: new Date().toISOString(), payload });
+await ingestEvent(db, "spot_the_scam", scamEv("attempt_started", "start", {}));
+await ingestEvent(db, "spot_the_scam", scamEv("topic_completed", "topic-sms_bank", { topic: "sms_bank", value: 1 }));
+const scoredEarly = Number((await q(`select count(*)::int n from attempt_result where attempt_id = '${openAtt}'`))[0].n);
+const openStatus = (await q(`select status from attempt where id = '${openAtt}'`))[0] as { status: string };
+for (const t of ["sms_parcel", "sms_invest", "web_url", "web_redflag"]) await ingestEvent(db, "spot_the_scam", scamEv("topic_completed", `topic-${t}`, { topic: t, value: 0 }));
+await ingestEvent(db, "spot_the_scam", scamEv("topic_completed", "topic-respond_order", { topic: "respond_order", value: 3 }));
+await ingestEvent(db, "spot_the_scam", scamEv("attempt_completed", "end", {}));
+const scoredLater = (await q(`select total_score::float8 t from attempt_result where attempt_id = '${openAtt}'`))[0] as { t: number } | undefined;
+if (scoredEarly !== 0 || openStatus.status === "completed" || !scoredLater) {
+  throw new Error(`open/resumed attempt handling wrong: ${JSON.stringify({ scoredEarly, openStatus, scoredLater })}`);
+}
+console.log(`ok: an open round has no score; continuing it with the same attempt id and completing it scores it (${scoredLater.t})`);
+
+// P-25: value must be a JSON number; an attempt id from another game is refused
+const typeAtt = crypto.randomUUID();
+const typed = (value: unknown) => ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990121" }, activity: "spot_the_scam:main",
+  attempt: typeAtt, event: "topic_completed", event_id: "typed", occurred_at: new Date().toISOString(), payload: { topic: "sms_bank", value } });
+const badTypes = await Promise.all([true, "1", null, [1]].map(async (v) => (await typed(v)).ok));
+const crossGame = await ingestEvent(db, "anest_sim", { participant: { student_code: "679990120" }, activity: "anest_sim:case1",
+  attempt: openAtt, event: "topic_completed", event_id: "x-game", occurred_at: new Date().toISOString(), payload: { topic: "npo", value: 1 } });
+if (badTypes.some(Boolean) || crossGame.ok || !("reason" in crossGame && crossGame.reason.includes("เกมอื่น"))) {
+  throw new Error(`value type / cross-game check failed: ${JSON.stringify({ badTypes, crossGame })}`);
+}
+console.log("ok: value true/\"1\"/null/[1] refused, and an attempt id from another game is refused");
+
+// P-26: the trace page numbers rounds the same way as the student page (completed rounds of this game only,
+// so the Spot the Scam round added above for 679990003 is left out) and links the previous/next round
+const { attemptTrace, studentReport } = await import("../src/lib/queries");
+const pid = String((await q(`select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = '679990003'`))[0].id);
+const report = (await studentReport(pid))!;
+const traces = await Promise.all(report.attempts.map((a) => attemptTrace(a.attempt_id)));
+const roundsOk = report.attempts.length >= 2 && traces.every((tr, k) => tr?.round.no === report.attempts[k].no
+  && tr.round.of === report.attempts.length && tr.round.prev === (report.attempts[k - 1]?.attempt_id ?? null)
+  && tr.round.next === (report.attempts[k + 1]?.attempt_id ?? null) && tr.round.latest === report.latest?.attempt_id);
+const openOnly = crypto.randomUUID();
+await ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990122" }, activity: "spot_the_scam:main",
+  attempt: openOnly, event: "attempt_started", event_id: "start", occurred_at: new Date().toISOString(), payload: {} });
+const openTr = await attemptTrace(openOnly);
+if (!roundsOk || openTr?.round.no !== null || openTr.round.prev !== null || openTr.round.next !== null) {
+  throw new Error(`trace round numbering wrong: ${JSON.stringify({ report: report.attempts, rounds: traces.map((tr) => tr?.round), open: openTr?.round })}`);
+}
+console.log(`ok: trace pages number ${report.attempts.length} rounds like the student page with previous/next links; an open round has no number`);
+
+// P-38 (D-48): one student in two games. The report follows the chosen course (default: the first),
+// and an instructor only gets the courses they teach.
+const { participantCourses, instructorCoursesFor } = await import("../src/lib/queries");
+const both = await participantCourses(pid);
+const scamCourse = both.find((c) => c.game_id === "spot_the_scam");
+const scamRep = await studentReport(pid, scamCourse?.course_id);
+const defRep = await studentReport(pid);
+const userId = async (acct: string) => Number((await q(`select id from app_user where cmu_account = '${acct}'`))[0].id);
+const forA = await instructorCoursesFor(await userId("instructor.a@mock.cmu.ac.th"), pid);
+const forB = await instructorCoursesFor(await userId("instructor.b@mock.cmu.ac.th"), pid);
+if (both.length !== 2 || defRep?.course.game_id !== "anest_sim" || scamRep?.course.game_id !== "spot_the_scam" || !scamRep.attempts.length
+  || scamRep.attempts.some((a) => defRep.attempts.some((d) => d.attempt_id === a.attempt_id))
+  || forA.length !== 2 || forB.some((c) => c.game_id === "spot_the_scam")) {
+  throw new Error(`multi-game student wrong: ${JSON.stringify({ both, def: defRep?.course, scam: scamRep?.course, forA, forB })}`);
+}
+console.log(`ok: 679990003 is in 2 games (Anest ${defRep.attempts.length} rounds by default, Spot the Scam ${scamRep.attempts.length} rounds when chosen); อาจารย์ ก. sees both, อาจารย์ ข. never sees Spot the Scam`);
+
+// review of P-25: topic must be a string; ["sms_bank"] used to be stored and then silently dropped when scoring
+const arrTopic = await ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990121" }, activity: "spot_the_scam:main",
+  attempt: crypto.randomUUID(), event: "topic_completed", event_id: "arr-topic", occurred_at: new Date().toISOString(), payload: { topic: ["sms_bank"], value: 1 } });
+if (arrTopic.ok) throw new Error("a topic given as an array was accepted");
+console.log("ok: a topic given as an array is refused");
+
+// P-27: best and average in the overview/CSV and the "all rounds" CSV agree with the student page (this game's rounds only)
+const { courseRounds } = await import("../src/lib/queries");
+const row27 = await rowFor();
+const totals = report.attempts.map((a) => a.total);
+const mean = totals.reduce((a, b) => a + b, 0) / totals.length;
+const mine27 = (await courseRounds(anestCourse)).list.filter((x) => x.student_code === "679990003");
+if (row27.best !== Math.max(...totals) || Math.abs((row27.average ?? -1) - mean) > 1e-9
+  || mine27.length !== report.attempts.length || mine27.some((x, k) => x.no !== k + 1 || x.attempt_id !== report.attempts[k].attempt_id)) {
+  throw new Error(`best/average/all-rounds wrong: ${JSON.stringify({ row27, totals, mine27 })}`);
+}
+console.log(`ok: overview best ${row27.best} and average ${row27.average?.toFixed(1)} match the student page; the all-rounds CSV lists the same ${mine27.length} rounds`);
+
+// P-28 review: each admin log filter returns only matching rows (game, wrong key, status, period)
+const { ingestLog } = await import("../src/lib/queries");
+const [allLog, rejectedLog, noGameLog, scamLog, dayLog] = await Promise.all([ingestLog({}), ingestLog({ status: "rejected" }),
+  ingestLog({ game: "none" }), ingestLog({ game: "spot_the_scam" }), ingestLog({ days: 1, status: "rejected" })]);
+const dayAgo = Date.now() - 24 * 3600 * 1000;
+if (!rejectedLog.length || rejectedLog.some((l) => l.status !== "rejected") || noGameLog.some((l) => l.game_id !== null)
+  || !scamLog.length || scamLog.some((l) => l.game_id !== "spot_the_scam") || !dayLog.length
+  || dayLog.some((l) => new Date(l.received_at).getTime() < dayAgo || l.status !== "rejected")) {
+  throw new Error(`ingest log filter wrong: ${JSON.stringify({ all: allLog.length, rejected: rejectedLog.length, none: noGameLog.length, scam: scamLog.length, day: dayLog.length })}`);
+}
+console.log(`ok: admin log filters return only matching rows (rejected ${rejectedLog.length}, Spot the Scam ${scamLog.length}, rejected in the last day ${dayLog.length})`);
+
+// P-44: an unlinked student account in app_user (no participant row) shows up in adminOverview().unlinked and Event API still refuses it
+const { adminOverview } = await import("../src/lib/queries");
+const beforeParts = Number((await q("select count(*)::int n from participant"))[0].n);
+const beforeEnroll = Number((await q("select count(*)::int n from enrollment"))[0].n);
+await db.query(
+  "insert into app_user (cmu_account, student_code, display_name, role, can_edit_framework) values ('679990199@mock.cmu.ac.th', '679990199', 'นศพ. 679990199', 'student', false)",
+);
+const afterParts = Number((await q("select count(*)::int n from participant"))[0].n);
+const afterEnroll = Number((await q("select count(*)::int n from enrollment"))[0].n);
+const unlinkedList = (await adminOverview()).unlinked;
+const unlinkedEv = await ingestEvent(db, "spot_the_scam", {
+  participant: { student_code: "679990199" }, activity: "spot_the_scam:main",
+  attempt: crypto.randomUUID(), event: "attempt_started", event_id: "start",
+  occurred_at: new Date().toISOString(), payload: {},
+});
+if (afterParts !== beforeParts || afterEnroll !== beforeEnroll || !unlinkedList.some((u) => u.student_code === "679990199")
+  || unlinkedEv.ok || !("reason" in unlinkedEv && unlinkedEv.reason.includes("ไม่พบผู้เรียนในระบบ"))) {
+  throw new Error(`unlinked student check failed: ${JSON.stringify({ beforeParts, afterParts, beforeEnroll, afterEnroll, unlinkedList, unlinkedEv })}`);
+}
+console.log("ok: unlinked 679990199 does not add participant/enrollment, appears in admin unlinked list, and Event API rejects it");
+
+// P-45a: demo reset removes only Spot the Scam framework/key/attempts/logs (refuses anest_sim),
+// keeps courses/enrollments and anest_sim intact, and re-importing + ingesting works (proving lookup cache is cleared).
+const { resetDemoGameFramework } = await import("../src/lib/import-framework");
+const { readFileSync } = await import("node:fs");
+const refusedAnest = await resetDemoGameFramework(db, "anest_sim");
+const anestAttBefore = Number((await q("select count(*)::int n from attempt a join activity ac on ac.id = a.activity_id where ac.game_id = 'anest_sim'"))[0].n);
+const scamLogsBefore = Number((await q("select count(*)::int n from ingest_log where game_id = 'spot_the_scam'"))[0].n);
+const anestLogsBefore = Number((await q("select count(*)::int n from ingest_log where game_id = 'anest_sim'"))[0].n);
+const scamCoursesBefore = Number((await q("select count(*)::int n from course where game_id = 'spot_the_scam'"))[0].n);
+const enrollBefore45 = Number((await q("select count(*)::int n from enrollment"))[0].n);
+const resetOk = await db.transaction((tx) => resetDemoGameFramework(tx, "spot_the_scam"));
+const scamTopicsAfter = Number((await q("select count(*)::int n from topic where game_id = 'spot_the_scam'"))[0].n);
+const scamCompAfter = Number((await q("select count(*)::int n from competency where game_id = 'spot_the_scam'"))[0].n);
+const scamScaleAfter = Number((await q("select count(*)::int n from grade_scale where game_id = 'spot_the_scam'"))[0].n);
+const scamActAfter = Number((await q("select count(*)::int n from activity where game_id = 'spot_the_scam'"))[0].n);
+const scamLogsAfter = Number((await q("select count(*)::int n from ingest_log where game_id = 'spot_the_scam'"))[0].n);
+const anestLogsAfter = Number((await q("select count(*)::int n from ingest_log where game_id = 'anest_sim'"))[0].n);
+const scamAttAfter = Number((await q("select count(*)::int n from attempt a join activity ac on ac.id = a.activity_id where ac.game_id = 'spot_the_scam'"))[0].n);
+const scamGameAfter = (await q("select status, api_key_hash, api_key_hint from game where id = 'spot_the_scam'"))[0] as { status: string; api_key_hash: string | null; api_key_hint: string | null };
+const scamCoursesAfter = Number((await q("select count(*)::int n from course where game_id = 'spot_the_scam'"))[0].n);
+const enrollAfter45 = Number((await q("select count(*)::int n from enrollment"))[0].n);
+const anestAttAfter = Number((await q("select count(*)::int n from attempt a join activity ac on ac.id = a.activity_id where ac.game_id = 'anest_sim'"))[0].n);
+if (refusedAnest.ok || !resetOk.ok || scamLogsBefore === 0 || scamTopicsAfter !== 0 || scamCompAfter !== 0
+  || scamScaleAfter !== 0 || scamActAfter !== 0 || scamLogsAfter !== 0 || anestLogsAfter !== anestLogsBefore
+  || scamAttAfter !== 0 || scamGameAfter.status !== "not_connected"
+  || scamGameAfter.api_key_hash !== null || scamGameAfter.api_key_hint !== null || scamCoursesAfter !== 3 || scamCoursesAfter !== scamCoursesBefore
+  || enrollAfter45 !== enrollBefore45 || anestAttAfter !== anestAttBefore) {
+  throw new Error(`demo reset check failed: ${JSON.stringify({ refusedAnest, resetOk, scamLogsBefore, scamLogsAfter, anestLogsBefore, anestLogsAfter, scamTopicsAfter, scamCompAfter, scamScaleAfter, scamActAfter, scamAttAfter, scamGameAfter, scamCoursesBefore, scamCoursesAfter, enrollBefore45, enrollAfter45, anestAttBefore, anestAttAfter })}`);
+}
+const scamTpl = JSON.parse(readFileSync(new URL("../docs/spot-the-scam.json", import.meta.url), "utf8"));
+const reimportRes = await db.transaction((tx) => importFramework(tx, scamTpl));
+if (!reimportRes.ok) throw new Error(`reimport spot_the_scam failed: ${JSON.stringify(reimportRes)}`);
+const { sha256 } = await import("../src/lib/ingest");
+await db.query("update game set status = 'active', api_key_hash = $1, api_key_hint = 'reim' where id = 'spot_the_scam'", [sha256("demo-spot-the-scam-reimport-key")]);
+const reAtt = crypto.randomUUID();
+const reEv = (event: string, event_id: string, payload: object) => ({
+  participant: { student_code: "679990102" }, activity: "spot_the_scam:main", attempt: reAtt, event, event_id,
+  occurred_at: new Date().toISOString(), payload,
+});
+const reResults = [
+  await ingestEvent(db, "spot_the_scam", reEv("attempt_started", "start", {})),
+  await ingestEvent(db, "spot_the_scam", reEv("topic_completed", "topic-sms_bank", { topic: "sms_bank", value: 1 })),
+  await ingestEvent(db, "spot_the_scam", reEv("topic_completed", "topic-sms_parcel", { topic: "sms_parcel", value: 0 })),
+  await ingestEvent(db, "spot_the_scam", reEv("topic_completed", "topic-sms_invest", { topic: "sms_invest", value: 0 })),
+  await ingestEvent(db, "spot_the_scam", reEv("topic_completed", "topic-web_url", { topic: "web_url", value: 0 })),
+  await ingestEvent(db, "spot_the_scam", reEv("topic_completed", "topic-web_redflag", { topic: "web_redflag", value: 0 })),
+  await ingestEvent(db, "spot_the_scam", reEv("topic_completed", "topic-respond_order", { topic: "respond_order", value: 3 })),
+  await ingestEvent(db, "spot_the_scam", reEv("attempt_completed", "end", {})),
+];
+const reScore = (await q(`select total_score::float8 t from attempt_result where attempt_id = '${reAtt}'`))[0] as { t: number } | undefined;
+if (reResults.some((x) => !x.ok) || !reScore) {
+  throw new Error(`post-reset ingest failed: ${JSON.stringify({ reResults, reScore })}`);
+}
+console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 courses & anest_sim intact, and re-import + 8-event ingest scores (${reScore.t})`);

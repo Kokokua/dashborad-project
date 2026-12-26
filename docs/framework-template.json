@@ -1,0 +1,127 @@
+{
+  "_note": "ตัวอย่างรูปแบบ template สำหรับเพิ่มเกมใหม่ หัวข้อ ช่วงคะแนน และทักษะในไฟล์นี้เป็นตัวอย่างเพื่อแสดงโครงสร้างเท่านั้น ไม่ใช่เกณฑ์จริงของเกม Circulatory Shock · แต่ละเกมประกาศทักษะของตัวเองใน competencies แล้ว mapping อ้างถึงรหัสทักษะเหล่านั้น",
+  "game": {
+    "id": "circulatory_shock",
+    "name": "Circulatory Shock",
+    "description": "จำแนกชนิดช็อก (ตัวอย่าง template)"
+  },
+  "activities": [
+    {
+      "code": "circulatory_shock:case1",
+      "name": "Case 1: ผู้ป่วยความดันต่ำหลังอุบัติเหตุ (ตัวอย่าง)"
+    }
+  ],
+  "phases": [
+    {
+      "code": "assess",
+      "name": "Assessment",
+      "topics": [
+        {
+          "code": "cs_vital_signs",
+          "name": "ประเมินสัญญาณชีพ",
+          "metric": "retry",
+          "min": 0,
+          "max": 3
+        },
+        {
+          "code": "cs_perfusion",
+          "name": "ประเมิน tissue perfusion",
+          "metric": "retry",
+          "min": 0,
+          "max": 3
+        }
+      ]
+    },
+    {
+      "code": "diagnose",
+      "name": "Diagnosis",
+      "topics": [
+        {
+          "code": "cs_shock_type",
+          "name": "จำแนกชนิดช็อก",
+          "metric": "retry",
+          "min": 0,
+          "max": 4
+        }
+      ]
+    },
+    {
+      "code": "manage",
+      "name": "Management",
+      "topics": [
+        {
+          "code": "cs_resuscitation",
+          "name": "Resuscitation",
+          "children": [
+            {
+              "code": "cs_fluid",
+              "name": "เลือกและให้สารน้ำ",
+              "metric": "retry",
+              "min": 0,
+              "max": 3
+            },
+            {
+              "code": "cs_vasopressor",
+              "name": "ให้ยาเพิ่มความดัน",
+              "metric": "retry",
+              "min": 0,
+              "max": 3
+            }
+          ]
+        },
+        {
+          "code": "cs_monitoring",
+          "name": "จัดลำดับการติดตามผล",
+          "metric": "move",
+          "min": 4,
+          "max": 10
+        }
+      ]
+    }
+  ],
+  "competencies": [
+    {
+      "code": "assessment",
+      "name": "ประเมินผู้ป่วยช็อก",
+      "short_name": "ประเมิน",
+      "name_en": "Shock assessment"
+    },
+    {
+      "code": "monitoring",
+      "name": "ติดตามผลการรักษา",
+      "short_name": "ติดตามผล",
+      "name_en": "Monitoring"
+    },
+    {
+      "code": "crisis",
+      "name": "จัดการภาวะช็อก",
+      "short_name": "จัดการช็อก",
+      "name_en": "Shock management"
+    },
+    {
+      "code": "pharmacology",
+      "name": "ใช้ยาและสารน้ำ",
+      "short_name": "ยาและสารน้ำ",
+      "name_en": "Drugs & fluids"
+    }
+  ],
+  "mapping": {
+    "cs_vital_signs": [
+      "assessment"
+    ],
+    "cs_perfusion": [
+      "assessment",
+      "monitoring"
+    ],
+    "cs_shock_type": [
+      "crisis"
+    ],
+    "cs_resuscitation": [
+      "crisis",
+      "pharmacology"
+    ],
+    "cs_monitoring": [
+      "monitoring"
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "skill-dashboard-course",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1",
+    "lint": "eslint",
+    "test": "node --import tsx --test src/lib/*.test.ts",
+    "check:seed": "tsx scripts/check-seed.mts",
+    "simulate": "tsx scripts/simulate.mts",
+    "game": "node --env-file-if-exists=.env.local --env-file-if-exists=mock-game/.env.local mock-game/server.mjs",
+    "demo": "node scripts/demo.mjs",
+    "play:game": "tsx scripts/play-game.mts",
+    "smoke": "tsx scripts/smoke.mts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "next": "15.5.29",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "recharts": "^3.11.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.29",
+    "playwright-core": "1.49.1",
+    "tailwindcss": "^4",
+    "tsx": "^4.23.15",
+    "typescript": "^5"
+  }
+}

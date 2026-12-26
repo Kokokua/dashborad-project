@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spot the Scam</title>
+<meta name="description" content="เกม mock สาธิต: ฝึกรู้ทันมิจฉาชีพออนไลน์ แล้วส่งผลการเล่นเข้า Skill Dashboard (ข้อมูลสมมติ)">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<link rel="preload" as="image" href="/assets/phoom-panic.png">
+<link rel="preload" as="image" href="/assets/phoom-happy.png">
+<link rel="preload" as="image" href="/assets/scammer-shady.png">
+<link rel="preload" as="image" href="/assets/officer-calm.png">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true">SS</span> Spot the Scam <span class="tag">เกม mock · ข้อมูลสมมติ</span></div>
+  <div class="top-right">
+    <div class="who" id="who" hidden><span id="who-code"></span> <button type="button" class="link" id="logout">ออกจากระบบ</button></div>
+    <!-- developer drawer: what the game sends to the dashboard (closed for players, ?devtools=1 opens it for the presenter) -->
+    <button type="button" class="devtools-toggle" id="devtools-toggle" aria-expanded="false" aria-controls="json-panel">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg>
+      JSON ที่ส่งไป dashboard <span class="devtools-badge" id="devtools-badge" hidden></span>
+    </button>
+  </div>
+</header>
+
+<div class="layout" id="layout">
+  <main id="screen" class="screen"></main>
+
+  <aside class="panel" id="json-panel" aria-labelledby="panel-title" hidden>
+    <div class="panel-head">
+      <h2 id="panel-title">JSON ที่เกมส่งไป dashboard</h2>
+      <p>เกมส่ง event ผ่าน server ของเกม ซึ่งแนบ API key แล้วส่งต่อไป <code>POST /api/v1/events</code></p>
+      <label class="offline"><input type="checkbox" id="offline"> จำลองเน็ตหลุด (เก็บไว้ในเครื่อง แล้วส่งเมื่อปิด)</label>
+      <p id="queue-info" class="queue-info" aria-live="polite"></p>
+      <details class="key-box" id="key-box">
+        <summary id="key-summary">ตั้งค่า API key ของ server เกม (เดโม · ••••)</summary>
+        <form id="key-form" class="key-form">
+          <label for="api-key-input" class="key-label">API key ใหม่จากหน้า DITC (ไม่ต้องรีสตาร์ทเกม)</label>
+          <div class="key-row">
+            <input id="api-key-input" name="api_key" type="text" autocomplete="off" spellcheck="false" placeholder="sk_spot_the_scam_..." required>
+            <button type="submit" class="key-btn">ใช้ key นี้</button>
+          </div>
+          <p id="key-status" class="key-status" role="status" aria-live="polite"></p>
+        </form>
+      </details>
+    </div>
+    <ol id="log" class="log"></ol>
+  </aside>
+</div>
+
+<script src="/game.js" type="module"></script>
+</body>
+</html>
