@@ -6,7 +6,9 @@ import { IssueKey } from "@/components/issue-key";
 import { ImportGame } from "@/components/import-game";
 import { revokeKey, resetDemoGame } from "./key-actions";
 import { ADMIN_NAV } from "./nav";
+import { getDb } from "@/lib/db";
 import { adminOverview, ingestLog } from "@/lib/queries";
+import { openRequests } from "@/lib/requests";
 import { Card, PageTitle, Shell, Stat, fmtDateTime } from "@/components/ui";
 import { EventsPerDay } from "@/components/charts";
 
@@ -38,11 +40,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   ]);
   const rejected = o.perDay.reduce((s, d) => s + d.rejected, 0);
   const accepted = o.perDay.reduce((s, d) => s + d.accepted, 0);
+  const waiting = await openRequests(await getDb());
   const filtered = Boolean(sp.lg || sp.ls || days);
 
   return (
     <Shell user={user} nav={ADMIN_NAV}>
       <PageTitle title="Monitoring ระบบ" sub="สถานะการรับข้อมูลจากเกม ผู้ใช้ และการเชื่อมต่อ (DITC)" />
+      {waiting > 0 && (
+        <Link href="/requests" className="mb-4 block rounded-lg border border-line bg-[#fbeed6] px-4 py-2 text-sm text-warn hover:border-accent">มีคำขอจากผู้สอนที่ยังไม่เสร็จ {waiting} เรื่อง · เปิดดู</Link>
+      )}
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="เกมที่เชื่อมต่อ" value={`${o.games.filter((g) => g.status === "active").length} / ${o.games.length}`} />

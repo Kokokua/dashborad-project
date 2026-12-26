@@ -26,8 +26,9 @@ export function parseRoster(text: string): { students: RosterLine[]; errors: str
     first = false;
     if (heading) continue;
     const name = rest.find(Boolean) ?? "";
-    if (!CODE.test(code)) errors.push(`บรรทัด ${i + 1}: "${code.slice(0, 20)}" ไม่ใช่รหัสสมมติ 67999xxxx`);
+    if (!CODE.test(code)) errors.push(`บรรทัด ${i + 1}: ไม่ใช่รหัสสมมติ 67999xxxx`); // never repeat the text: it could be a real code, and errors travel in the URL
     else if (name.length > 100) errors.push(`บรรทัด ${i + 1}: ชื่อยาวเกิน 100 ตัวอักษร`);
+    else if (/\d{6}/.test(name)) errors.push(`บรรทัด ${i + 1}: ช่องชื่อมีตัวเลขยาว ใส่เฉพาะชื่อสมมติ`);
     else if (!students.has(code)) students.set(code, { code, name });
   }
   if (!students.size && !errors.length) errors.push("ยังไม่มีรหัสนักศึกษา");

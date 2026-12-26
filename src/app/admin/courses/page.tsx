@@ -116,7 +116,8 @@ function CourseForm({ course: c, games, people }: { course?: CourseAdminRow; gam
         <label className="grid gap-1 text-sm">section<input name="section" required maxLength={20} defaultValue={c?.section} className={input} /></label>
         <label className="grid gap-1 text-sm">ภาคเรียน<input name="term" required pattern="[1-3]/[0-9]{4}" title="เช่น 2/2569" defaultValue={c?.term ?? "2/2569"} className={input} /></label>
         <label className="grid gap-1 text-sm">เกม<select name="game" required defaultValue={c?.game_id ?? ""} className={input}>
-          {!c && <option value="" disabled>เลือกเกม</option>}{games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          {!c && <option value="" disabled>เลือกเกม</option>}
+          {c && !games.some((g) => g.id === c.game_id) && <option value={c.game_id}>{c.game_name} (ยังไม่มีเกณฑ์)</option>}{games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select></label>
       </div>
       <fieldset className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

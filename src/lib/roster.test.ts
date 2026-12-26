@@ -9,6 +9,8 @@ test("roster text: heading, names, tabs, BOM and repeated codes", () => {
 
 test("roster text: a code that is not a mock code is refused with its line number", () => {
   assert.match(parseRoster("679990201\n662119999").errors[0], /บรรทัด 2/); // a real-looking code never gets in
+  assert.doesNotMatch(parseRoster("662119999").errors[0], /662119999/); // and is not repeated in the message
+  assert.match(parseRoster("679990201,662119999").errors[0], /บรรทัด 1/);
   assert.match(parseRoster("6799902011").errors[0], /บรรทัด 1/);
   assert.equal(parseRoster(" \n ").errors.length, 1);
   assert.equal(parseRoster(Array.from({ length: 501 }, (_, i) => `67999${String(i).padStart(4, "0")}`).join("\n")).errors.length, 1);

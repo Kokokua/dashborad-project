@@ -133,6 +133,12 @@ addForm.set("students", "679990388, นักศึกษาเพิ่มใ�
 check("staff add a student, who then finds the section", (await post303("/roster", admin, addForm)).includes("added=1") && (await (await get("/roster", admin)).text()).includes("นักศึกษาเพิ่มใหม่"));
 const courseFormB = formOf(coursesHtml, "สร้าง section</button>"); for (const [k, v] of [["code", "X1"], ["name", "x"], ["section", "1"], ["term", "2/2569"], ["game", "anest_sim"]]) courseFormB.set(k, v);
 check("a section cannot be created by posting the form without being staff", (await post303("/admin/courses", insA, courseFormB)).endsWith("/instructor") && !(await (await get("/admin/courses", admin)).text()).includes("X1 sec 1"));
+// requests to staff
+const reqStaff = await (await get("/requests", admin)).text(), reqA = await (await get("/requests", insA)).text(), reqB = await (await get("/requests", insB)).text();
+const SAMPLE = "ขอเปิด section 3";
+check("a request is seen by staff and its writer only", reqStaff.includes(SAMPLE) && reqA.includes(SAMPLE) && !reqB.includes(SAMPLE) && (await get("/requests", stuAnest)).headers.get("location") === "/me");
+const answerForm = formOf(reqStaff, 'name="request"'); answerForm.set("status", "done"); answerForm.set("answer", "ตอบแทนเจ้าหน้าที่");
+check("an instructor cannot answer by posting the form", (await post303("/requests", insA, answerForm)).endsWith("/instructor") && !(await (await get("/requests", insA)).text()).includes("ตอบแทนเจ้าหน้าที่"));
 const nextEvil = (await get("/demo-login?user=2&next=//evil.example")).headers.get("location") ?? "";
 check("demo-login ignores an off-site next", !nextEvil.includes("evil.example"), nextEvil);
 

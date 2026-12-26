@@ -21,14 +21,13 @@ export async function setResultFormat(db: Q, o: { userId: number; courseId: numb
 // ---------------- staff ----------------
 
 export interface CourseInput { id?: number; code: string; name: string; section: string; term: string; gameId: string; instructorIds: number[] }
-export interface CourseAdminRow { id: number; code: string; name: string; section: string; term: string; game_id: string; game_name: string; students: number; outcomes: number; instructors: number[] }
+export interface CourseAdminRow { id: number; code: string; name: string; section: string; term: string; game_id: string; game_name: string; students: number; instructors: number[] }
 export interface Instructor { id: number; display_name: string; cmu_account: string; can_edit_framework: boolean }
 
 export const allCourses = async (db: Q) =>
   (await db.query<CourseAdminRow>(
     `select c.id, c.code, c.name, c.section, c.term, c.game_id, g.name as game_name,
             (select count(*)::int from enrollment e where e.course_id = c.id) as students,
-            (select count(*)::int from learning_outcome lo where lo.course_id = c.id) as outcomes,
             array(select ci.user_id from course_instructor ci where ci.course_id = c.id order by ci.user_id) as instructors
      from course c join game g on g.id = c.game_id order by c.code, c.term desc, c.section`)).rows;
 
@@ -43,7 +42,9 @@ export async function saveCourse(db: Q, user: Pick<User, "role">, c: CourseInput
   const [code, name, section, term] = [c.code, c.name, c.section, c.term].map((v) => cleanText(v).replace(/\s+/g, " "));
   if (!code || code.length > 20 || !name || name.length > 120 || !section || section.length > 20) return "ใส่รหัสวิชา ชื่อวิชา และ section ให้ครบ";
   if (!/^[1-3]\/\d{4}$/.test(term)) return "ภาคเรียนต้องเป็นแบบ 2/2569";
-  if (!(await db.query("select 1 from game g where g.id = $1 and exists (select 1 from topic t where t.game_id = g.id)", [c.gameId])).rows.length) return "เลือกเกมที่มีเกณฑ์แล้ว";
+  const old = c.id ? (await db.query<{ game_id: string }>("select game_id from course where id = $1", [c.id])).rows[0] : undefined;
+  if (c.id && !old) return "ไม่พบรายวิชานี้";
+  if (old?.game_id !== c.gameId && !(await db.query("select 1 from game g where g.id = $1 and exists (select 1 from topic t where t.game_id = g.id)", [c.gameId])).rows.length) return "เลือกเกมที่มีเกณฑ์แล้ว";
   const ids = [...new Set(c.instructorIds)];
   const known = (await db.query<{ n: number }>("select count(*)::int as n from app_user where role = 'instructor' and id = any($1::int[])", [ids])).rows[0].n;
   if (known !== ids.length) return "มีผู้สอนที่ไม่อยู่ในระบบ";
@@ -51,10 +52,8 @@ export async function saveCourse(db: Q, user: Pick<User, "role">, c: CourseInput
 
   let id = c.id;
   if (id) {
-    const old = (await db.query<{ game_id: string }>("select game_id from course where id = $1", [id])).rows[0];
-    if (!old) return "ไม่พบรายวิชานี้";
     // confirmed outcomes point at the topics of the old game
-    if (old.game_id !== c.gameId && (await db.query("select 1 from learning_outcome where course_id = $1", [id])).rows.length) return "section นี้ยืนยัน LO ไว้แล้ว ให้อาจารย์เอา LO ออกก่อนจึงเปลี่ยนเกมได้";
+    if (old!.game_id !== c.gameId && (await db.query("select 1 from learning_outcome where course_id = $1", [id])).rows.length) return "section นี้ยืนยัน LO ไว้แล้ว ให้อาจารย์เอา LO ออกก่อนจึงเปลี่ยนเกมได้";
     await db.query("update course set code = $2, name = $3, section = $4, term = $5, game_id = $6 where id = $1", [id, code, name, section, term, c.gameId]);
     await db.query("delete from course_instructor where course_id = $1", [id]);
   } else {

@@ -466,6 +466,17 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   const played3 = () => num(`select count(*) n from attempt where participant_id = '${s3In.participant_id}'`), had = await played3();
   need((await withdrawStudent(db, { user: uA, courseId: sec9, participantId: s3In.participant_id })) !== null && (await withdrawStudent(db, { user: uB, courseId: sec9, participantId: "x" })) !== null, "withdraw: own section, existing student");
   need((await withdrawStudent(db, { user: uB, courseId: sec9, participantId: s3In.participant_id })) === null && (await roster(db, sec9)).length === 2 && had > 0 && (await played3()) === had, "withdrawing keeps the rounds");
+  // requests to staff
+  const { answerRequest, createRequest, openRequests, requestsFor } = await import("../src/lib/requests");
+  need((await openRequests(db)) === 1, "one sample request");
+  need((await createRequest(db, staff2, { body: "x" })) !== null && (await createRequest(db, uB, { body: "  " })) !== null && (await createRequest(db, uB, { body: "x", courseId: anes1 })) !== null, "instructors only, not empty, own section");
+  need((await createRequest(db, uB, { body: "ขอสิทธิ์แก้เกณฑ์", courseId: anes2 })) === null && (await requestsFor(db, uB)).length === 1 && (await requestsFor(db, uA)).length === 1 && (await requestsFor(db, staff2)).length === 2, "an instructor sees own requests, staff see all");
+  const reqB = (await requestsFor(db, uB))[0];
+  need((await answerRequest(db, uB, { id: reqB.id, status: "done", answer: "" })) !== null && (await answerRequest(db, staff2, { id: reqB.id, status: "x", answer: "" })) !== null && (await answerRequest(db, staff2, { id: 0, status: "done", answer: "" })) !== null, "staff only, known status, existing request");
+  need((await answerRequest(db, staff2, { id: reqB.id, status: "done", answer: "เปิดให้แล้ว" })) === null, "staff answer");
+  const doneB = (await requestsFor(db, uB))[0];
+  need(doneB.status === "done" && doneB.answer === "เปิดให้แล้ว" && doneB.handled_by!.includes("คนที่ 2") && (await openRequests(db)) === 1, "the instructor sees the status, the answer and who gave it");
+  console.log("ok: requests go from an instructor to staff, with a status and one answer, and stay between them");
   console.log("ok: staff make sections, instructor accounts and the edit right; rosters are all-or-nothing, own sections only, and withdrawing keeps the rounds");
   console.log("ok: criteria changes need the right and a reason; the history has who, why, before and after; scores follow");
 

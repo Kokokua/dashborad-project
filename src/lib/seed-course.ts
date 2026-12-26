@@ -5,6 +5,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { addComment } from "./comments";
 import { setResultFormat } from "./courses";
 import { draftOutcomes, saveOutcome } from "./outcomes";
+import { createRequest } from "./requests";
 
 type Q = Pick<PGlite, "query">;
 
@@ -25,6 +26,7 @@ export async function seedCourse(db: Q) {
       "select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = $1", [student])).id;
     must(await addComment(db, { userId, courseId, participantId, body }));
   }
+  must(await createRequest(db, { id: userId, role: "instructor" }, { body: "ขอเปิด section 3 ของ GE-DL101 ภาคหน้า ใช้เกมเดิมครับ" }));
   // a second member of staff, so the history of criteria shows who changed what; last, because the sample links use fixed user ids
   await db.query("insert into app_user (cmu_account, display_name, role) values ('ditc.staff2@mock.cmu.ac.th', 'เจ้าหน้าที่ DITC คนที่ 2 (ตัวอย่าง)', 'admin')");
   const su = (await one<{ id: number }>("select id from course where code = 'GE-DL101' and section = '2'", [])).id;
