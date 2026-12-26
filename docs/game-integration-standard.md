@@ -1,6 +1,6 @@
 # แนวทางการเชื่อมเกมกับ Skill Dashboard (ร่าง สำหรับ CAMT · ยังไม่ใช่มาตรฐานทางการ)
 
-> ร่างจาก requirement Z-13 (grill-me 4–5) · ใช้เป็น checklist ว่าเกมใหม่ต้องมีอะไรบ้างถึงจะส่งผลเข้า dashboard ได้
+> ใช้เป็น checklist ว่าเกมใหม่ต้องมีอะไรบ้างถึงจะส่งผลเข้า dashboard ได้
 > เกม mock **Spot the Scam** (`mock-game/`) ทำข้อ 1–9 เป็นตัวอย่าง (ข้อ 10 มีหน้าสรุปผลท้ายเกมแต่ยังไม่มี QR) · รายละเอียด API อยู่ใน [`event-api-spec.md`](event-api-spec.md)
 
 ## สรุป 10 ข้อ

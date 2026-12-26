@@ -18,6 +18,8 @@
 
 **ดูก่อนโดยไม่ต้องติดตั้ง:** วิดีโอ 58 วินาที ไม่มีเสียง มีคำบรรยาย [`docs/demo/course-demo.mp4`](docs/demo/course-demo.mp4)
 
+**เอกสาร:** [proposal (PDF)](docs/proposal/Skill_Dashboard_Proposal_v0.2.1.pdf) · [swim lane](docs/design/swimlane.png) · [สถาปัตยกรรมระบบ](docs/design/architecture.png) · [Event API](docs/event-api-spec.md) · [แนวทางเชื่อมเกม](docs/game-integration-standard.md)
+
 ## เปิดใช้งาน
 
 ต้องมี Node.js 22.9 ขึ้นไป และ pnpm (`npm i -g pnpm`)

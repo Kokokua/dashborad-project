@@ -1,4 +1,4 @@
-// Spot the Scam (mock game, D-27, P-21 / D-43 Visual Novel upgrade [agy]).
+// Spot the Scam, the sample game.
 // Three continuous story scenes; every finished topic is sent to the dashboard as a JSON event.
 // Topic codes and ranges must match docs/spot-the-scam.json (the game's criteria in the dashboard).
 
