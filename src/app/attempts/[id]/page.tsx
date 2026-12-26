@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { one } from "@/lib/db";
 import { attemptTrace, instructorCanSeeAttempt, participantForUser } from "@/lib/queries";
 import { Card, GradeBadge, More, PageTitle, ScoreBar, Shell, fmt, fmtDateTime } from "@/components/ui";
+import { ADMIN_NAV } from "../../admin/nav";
 import { INSTRUCTOR_NAV } from "../../instructor/nav";
 
 const METRIC: Record<string, string> = { retry: "ครั้งที่ผิด", move: "ครั้งที่ย้าย" };
@@ -29,7 +30,7 @@ export default async function AttemptTrace({ params }: { params: Promise<{ id: s
     : `รหัส ${(await one<{ student_code: string }>(
         "select u.student_code from participant p join app_user u on u.id = p.user_id where p.id = $1", [t.participant_id]))?.student_code}`;
   const nav = user.role === "instructor" ? INSTRUCTOR_NAV
-    : user.role === "admin" ? [{ href: "/admin", label: "Monitoring" }] : [{ href: "/me", label: "ทักษะของฉัน" }];
+    : user.role === "admin" ? ADMIN_NAV : [{ href: "/me", label: "ทักษะของฉัน" }];
   const back = user.role === "instructor" ? { href: `/instructor/students/${t.participant_id}?game=${t.game_id}`, label: "← กลับไปหน้ารายคน" }
     : user.role === "admin" ? { href: "/admin", label: "← กลับไป Monitoring" } : { href: `/me?game=${t.game_id}`, label: "← กลับไปทักษะของฉัน" };
   const reportPage = user.role === "student" ? "ทักษะของฉัน" : "รายคน";

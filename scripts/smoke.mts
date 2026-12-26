@@ -104,6 +104,17 @@ check("CSV follows the format of the section", suCsv[0].includes("latest_total,r
 const formatForm = formOf(su, "บันทึกรูปแบบผล"); formatForm.set("format", "score");
 const formatByB = await post303("/instructor", insB, formatForm), formatByStudent = await post303("/instructor", stuAnest, formatForm);
 check("the format cannot be changed by another instructor or a student", formatByB.includes("error=") && formatByStudent.endsWith("/me") && /aria-label="ผล [SU]"/.test(await suPage()), `${formatByB} ${formatByStudent}`);
+// criteria: staff may edit with a reason, others cannot by posting the form
+const critPath = "/instructor/framework?game=spot_the_scam";
+const critStaff = await (await get(critPath, admin)).text(), critB = await (await get("/instructor/framework", insB)).text();
+check("staff can edit criteria, with a reason and a history", critStaff.includes("เหตุผลที่แก้") && critStaff.includes("ประวัติการแก้เกณฑ์") && critStaff.includes("บันทึกและคำนวณใหม่"));
+check("an instructor without the right only reads criteria", critB.includes("ดูเกณฑ์ได้อย่างเดียว") && !critB.includes("บันทึกและคำนวณใหม่"));
+const critForm = formOf(critStaff, "บันทึกและคำนวณใหม่"); critForm.set("reason", "ส่งฟอร์มตรงโดยไม่มีสิทธิ์");
+const critByB = await post303(critPath, insB, critForm), critByStudent = await post303(critPath, stuAnest, critForm);
+critForm.set("reason", " ");
+const critNoReason = await post303(critPath, admin, critForm);
+check("criteria cannot be saved without the right or without a reason", critByB.includes("error=") && critByStudent.endsWith("/me") && critNoReason.includes("error=")
+  && !(await (await get(critPath, admin)).text()).includes("ส่งฟอร์มตรงโดยไม่มีสิทธิ์"), `${critByB} ${critByStudent} ${critNoReason}`);
 const nextEvil = (await get("/demo-login?user=2&next=//evil.example")).headers.get("location") ?? "";
 check("demo-login ignores an off-site next", !nextEvil.includes("evil.example"), nextEvil);
 

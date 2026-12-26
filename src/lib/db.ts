@@ -13,7 +13,7 @@ const g = globalThis as unknown as { __skillDb?: Promise<Db> };
 
 // 0002_rls.sql is Supabase-only (auth schema); the prototype checks permissions in code instead.
 const MIGRATIONS = ["0001_schema.sql", "0003_competency_per_game.sql", "0004_outcomes_comments.sql", "0005_outcome_pass_mark.sql",
-  "0006_result_format.sql", "0007_comment_read.sql"];
+  "0006_result_format.sql", "0007_comment_read.sql", "0008_criteria_change.sql"];
 
 export async function applySchema(db: PGlite) {
   for (const f of MIGRATIONS) await db.exec(readFileSync(path.join(process.cwd(), "supabase", "migrations", f), "utf8"));
@@ -43,4 +43,14 @@ export async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]>
 
 export async function one<T>(sql: string, params: unknown[] = []): Promise<T | undefined> {
   return (await rows<T>(sql, params))[0];
+}
+
+/** Runs a write that returns an error message or null, and undoes all of it when there is a message. */
+export async function atomic(write: (tx: Pick<Db, "query">) => Promise<string | null>) {
+  let error: string | null = null;
+  await (await getDb()).transaction(async (tx) => {
+    error = await write(tx);
+    if (error) await tx.rollback();
+  });
+  return error;
 }

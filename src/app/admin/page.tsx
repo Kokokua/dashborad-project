@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { IssueKey } from "@/components/issue-key";
 import { ImportGame } from "@/components/import-game";
 import { revokeKey, resetDemoGame } from "./key-actions";
+import { ADMIN_NAV } from "./nav";
 import { adminOverview, ingestLog } from "@/lib/queries";
 import { Card, PageTitle, Shell, Stat, fmtDateTime } from "@/components/ui";
 import { EventsPerDay } from "@/components/charts";
@@ -40,7 +41,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const filtered = Boolean(sp.lg || sp.ls || days);
 
   return (
-    <Shell user={user} nav={[{ href: "/admin", label: "Monitoring" }]}>
+    <Shell user={user} nav={ADMIN_NAV}>
       <PageTitle title="Monitoring ระบบ" sub="สถานะการรับข้อมูลจากเกม ผู้ใช้ และการเชื่อมต่อ (DITC)" />
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -137,7 +138,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           )}
         </Card>
 
-        <section id="log" className="scroll-mt-20">
+        <section id="log" className="min-w-0 scroll-mt-20">
           <Card title="Log การรับข้อมูล" sub={`${log.length} รายการ${log.length === 50 ? " (แสดงสูงสุด 50)" : ""} · ที่ถูกปฏิเสธขึ้นก่อน แล้วตามด้วยล่าสุด · log ไม่เก็บรหัสนักศึกษา`}>
             <form action="/admin#log" className="no-print mb-3 flex flex-wrap items-end gap-2 text-sm">
               <label className="grid gap-0.5"><span className="text-xs text-muted">เกม</span>
@@ -189,7 +190,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </Card>
         </section>
 
-        <section id="import" className="scroll-mt-20">
+        <section id="import" className="min-w-0 scroll-mt-20">
           <Card title="เพิ่มเกมใหม่จาก template" sub="วาง JSON ตามตัวอย่าง แล้วกด “ตรวจก่อน” ระบบตรวจทั้งไฟล์ ถ้ามีจุดผิดจะไม่บันทึกอะไรเลย">
             <ImportGame example={example} scamExample={scamExample} />
           </Card>

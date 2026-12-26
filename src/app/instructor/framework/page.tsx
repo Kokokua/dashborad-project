@@ -1,89 +1,45 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
-import { getDb, rows } from "@/lib/db";
-import { rescoreGame } from "@/lib/ingest";
-import { validateFrameworkForm } from "@/lib/framework-validation";
+import { MAX_REASON, criteriaGames, criteriaHistory, criteriaMapping, criteriaTopics, mayEditCriteria, saveCriteria, type CriteriaChange, type CriteriaTopic } from "@/lib/criteria";
+import { atomic, getDb } from "@/lib/db";
 import Link from "next/link";
-import { getCompetencies, getPhases, instructorCourses } from "@/lib/queries";
-import { Card, PageTitle, Shell } from "@/components/ui";
+import { getCompetencies, getPhases } from "@/lib/queries";
+import { Card, PageTitle, Shell, fmtDateTime } from "@/components/ui";
+import { ADMIN_NAV } from "../../admin/nav";
 import { INSTRUCTOR_NAV } from "../nav";
 
-/** Games whose criteria this instructor may open: the games of the courses they teach, in course order. */
-async function gamesFor(userId: number) {
-  const seen = new Map<string, { id: string; name: string }>();
-  for (const c of await instructorCourses(userId)) if (!seen.has(c.game_id)) seen.set(c.game_id, { id: c.game_id, name: c.game_name });
-  return [...seen.values()];
-}
-
-interface TopicRow { id: number; phase_id: number; parent_id: number | null; code: string; name: string; metric: string | null; min: number | null; max: number | null; weight: number }
-
-async function saveFramework(formData: FormData) {
+async function saveFramework(form: FormData) {
   "use server";
-  const user = await requireRole("instructor");
-  const GAME = String(formData.get("game") ?? "");
-  if (!(await gamesFor(user.id)).some((g) => g.id === GAME)) redirect("/instructor/framework?denied=1");
-  if (!user.can_edit_framework) redirect(`/instructor/framework?game=${encodeURIComponent(GAME)}&denied=1`);
-
-  const db = await getDb();
-  const topics = await rows<TopicRow>(
-    "select id, name, metric, min_value::float8 as min, max_value::float8 as max, weight::float8 as weight from topic where game_id = $1",
-    [GAME],
-  );
-  const comps = await getCompetencies(GAME);
-  const validated = validateFrameworkForm(formData, topics, comps);
-  if (!validated.ok) {
-    redirect(`/instructor/framework?game=${encodeURIComponent(GAME)}&error=${encodeURIComponent(validated.errors.slice(0, 3).join(" · "))}`);
-  }
-
-  await db.transaction(async (tx) => {
-    for (const c of validated.targets) {
-      await tx.query("update competency set target_score = $2 where id = $1", [c.id, c.target]);
-    }
-    for (const t of validated.topicUpdates) {
-      await tx.query("update topic set weight = $2 where id = $1", [t.id, t.weight]);
-      if (t.min != null && t.max != null) {
-        await tx.query("update topic set min_value = $2, max_value = $3 where id = $1", [t.id, t.min, t.max]);
-      }
-      await tx.query("delete from topic_competency where topic_id = $1", [t.id]);
-    }
-    for (const m of validated.mappings) {
-      await tx.query("insert into topic_competency (topic_id, competency_id, weight) values ($1, $2, $3)", [m.topicId, m.competencyId, m.weight]);
-    }
-    await rescoreGame(tx, GAME);
-  });
-  revalidatePath("/", "layout");
-  redirect(`/instructor/framework?game=${encodeURIComponent(GAME)}&saved=1`);
+  const user = await requireRole("instructor", "admin");
+  const gameId = String(form.get("game") ?? "");
+  const error = await atomic((tx) => saveCriteria(tx, { user, gameId, form, reason: String(form.get("reason") ?? "") }));
+  if (!error) revalidatePath("/", "layout");
+  redirect(`/instructor/framework?game=${encodeURIComponent(gameId)}&${error ? `error=${encodeURIComponent(error)}` : "saved=1"}`);
 }
 
-export default async function FrameworkPage({ searchParams }: { searchParams: Promise<{ saved?: string; denied?: string; error?: string; game?: string }> }) {
-  const user = await requireRole("instructor");
+export default async function FrameworkPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; game?: string }> }) {
+  const user = await requireRole("instructor", "admin");
+  const nav = user.role === "admin" ? ADMIN_NAV : INSTRUCTOR_NAV;
   const sp = await searchParams;
-  const canEdit = user.can_edit_framework;
-  const games = await gamesFor(user.id);
+  const canEdit = mayEditCriteria(user);
+  const db = await getDb();
+  const games = await criteriaGames(db, user);
   const game = games.find((g) => g.id === sp.game) ?? games[0];
   if (!game) {
-    return <Shell user={user} nav={INSTRUCTOR_NAV}><Card><p className="text-muted">ยังไม่มีเกมในรายวิชาที่คุณสอน · รอเจ้าหน้าที่ผูกวิชาให้ (ต้นแบบยังไม่มีหน้าผูกวิชา)</p></Card></Shell>;
+    return <Shell user={user} nav={nav}><Card><p className="text-muted">ยังไม่มีเกมในรายวิชาที่คุณสอน · รอเจ้าหน้าที่ผูกวิชาให้ (ต้นแบบยังไม่มีหน้าผูกวิชา)</p></Card></Shell>;
   }
   const GAME = game.id;
-  const [phases, comps, topics, mapping] = await Promise.all([
-    getPhases(GAME),
-    getCompetencies(GAME),
-    rows<TopicRow>(
-      `select id, phase_id, parent_id, code, name, metric, min_value::float8 as min, max_value::float8 as max, weight::float8 as weight
-       from topic where game_id = $1 order by sort`, [GAME]),
-    rows<{ topic_id: number; competency_id: number; weight: number }>(
-      `select tc.topic_id, tc.competency_id, tc.weight::float8 as weight
-       from topic_competency tc join topic t on t.id = tc.topic_id where t.game_id = $1`, [GAME]),
-  ]);
+  const [phases, comps, topics, mapping, history] = await Promise.all([
+    getPhases(GAME), getCompetencies(GAME), criteriaTopics(db, GAME), criteriaMapping(db, GAME), criteriaHistory(db, GAME)]);
   // mapping weight shown as 10–100 %, stored as 0.1–1 (relative influence inside the skill average)
   const mapPct = new Map(mapping.map((m) => [`${m.topic_id}_${m.competency_id}`, Math.round(m.weight * 100)]));
-  const depth = (t: TopicRow) => (t.parent_id == null ? 0 : 1);
+  const depth = (t: CriteriaTopic) => (t.parent_id == null ? 0 : 1);
 
   return (
-    <Shell user={user} nav={INSTRUCTOR_NAV}>
+    <Shell user={user} nav={nav}>
       <PageTitle title="เกณฑ์คะแนนและ mapping ทักษะ" game={game.name}
-        sub={`${GAME === "anest_sim" ? "ค่าตั้งต้นจากไฟล์ Anest score.xlsx" : "ค่าตั้งต้นจาก template ของเกม"} · เมื่อบันทึก ระบบคำนวณคะแนนทุกรอบของเกมนี้ใหม่ทันที`}
+        sub={`${GAME === "anest_sim" ? "ค่าตั้งต้นจากไฟล์ Anest score.xlsx" : "ค่าตั้งต้นจาก template ของเกม"} · เมื่อบันทึก ระบบคำนวณคะแนนทุกรอบของเกมนี้ใหม่ทันที มีผลกับทุก section ที่ใช้เกมนี้`}
         right={games.length > 1 && (
           <nav className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-sm" aria-label="เลือกเกม">
             {games.map((g) => (
@@ -97,9 +53,9 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
 
       {sp.saved && <p role="status" className="mb-4 rounded-md bg-[#e3f1e4] px-3 py-2 text-sm text-good">บันทึกแล้ว และคำนวณคะแนนทุกรอบใหม่เรียบร้อย</p>}
       {sp.error && <p role="alert" className="mb-4 rounded-md bg-[#f8e0de] px-3 py-2 text-sm text-bad">ไม่ได้บันทึก: {sp.error}</p>}
-      {(sp.denied || !canEdit) && (
+      {!canEdit && (
         <p role="status" className="mb-4 rounded-md bg-[#fbeed6] px-3 py-2 text-sm text-warn">
-          บัญชีนี้ดูเกณฑ์ได้อย่างเดียว การแก้ไขต้องมีสิทธิ์ &quot;แก้เกณฑ์คะแนน&quot; (can_edit_framework)
+          บัญชีนี้ดูเกณฑ์ได้อย่างเดียว ถ้าต้องการแก้ ให้เจ้าหน้าที่เปิดสิทธิ์แก้เกณฑ์ให้บัญชีนี้
         </p>
       )}
 
@@ -212,12 +168,36 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
           </Card>
         ))}
         {canEdit && (
-          <div className="sticky bottom-0 flex justify-end border-t border-line bg-bg/95 py-3 backdrop-blur">
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 border-t border-line bg-bg/95 py-3 backdrop-blur">
+            <label className="flex min-w-0 grow flex-wrap items-center gap-2 text-sm">
+              เหตุผลที่แก้
+              <input name="reason" required maxLength={MAX_REASON} placeholder="เช่น อาจารย์ผู้สอนขอให้เข้มขึ้น" className="min-w-0 grow basis-52 rounded border border-field bg-surface px-2 py-1.5" />
+            </label>
             <button className="rounded-lg bg-accent px-5 py-2 font-medium text-white hover:opacity-90">บันทึกและคำนวณใหม่</button>
           </div>
         )}
       </form>
+
+      <Card className="mt-4" title="ประวัติการแก้เกณฑ์" sub="ใครแก้ เมื่อไร เพราะอะไร และค่าก่อนหลัง · แก้หรือลบประวัติไม่ได้">
+        {history.length === 0 ? <p className="text-sm text-muted">ยังไม่เคยแก้ ใช้ค่าตั้งต้นอยู่</p>
+          : <ul className="grid gap-2">{history.map((h) => <HistoryRow key={h.id} h={h} />)}</ul>}
+      </Card>
     </Shell>
+  );
+}
+
+function HistoryRow({ h }: { h: CriteriaChange }) {
+  return (
+    <li className="rounded-lg border border-line p-3 text-sm">
+      <p className="break-words font-medium">{h.reason}</p>
+      <p className="text-xs text-muted">{h.who} · {h.role === "admin" ? "เจ้าหน้าที่" : "ผู้สอน"} · {fmtDateTime(h.changed_at)}</p>
+      <details className="mt-1">
+        <summary className="w-fit cursor-pointer text-accent" aria-label={`ค่าที่เปลี่ยน ${h.changes.length} ค่า: ${h.reason}`}>ค่าที่เปลี่ยน {h.changes.length} ค่า</summary>
+        <ul className="mt-1 grid gap-0.5 border-l border-line pl-3 text-xs">
+          {h.changes.map((c) => <li key={c.what} className="break-words">{c.what}: <span className="tabular text-muted">{c.from}</span> <span aria-hidden="true">→</span><span className="sr-only">เปลี่ยนเป็น</span> <span className="tabular font-semibold">{c.to}</span></li>)}
+        </ul>
+      </details>
+    </li>
   );
 }
 

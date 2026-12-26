@@ -39,7 +39,7 @@ export function Comments({ list, viewerId, hidden, add, remove, read, error }: {
                     <form action={read}>
                       <input type="hidden" name="comment" value={c.id} />
                       <button className="no-print rounded border border-accent px-2 py-1 font-medium text-accent hover:bg-accent-soft"
-                        aria-label={`อ่านความเห็นวันที่ ${fmtDateTime(c.created_at)} แล้ว`}>อ่านแล้ว</button>
+                        aria-label={`อ่านแล้ว: ความเห็นวันที่ ${fmtDateTime(c.created_at)}`}>อ่านแล้ว</button>
                     </form>
                   )}
                   {remove && c.author_id === viewerId && (

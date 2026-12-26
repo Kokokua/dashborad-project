@@ -413,6 +413,34 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   await set({ format: "grade", passMark: 60 });
   console.log("ok: the result format belongs to one section and only its instructors change it");
 
+  // criteria: staff and instructors with the right can save, with a reason; the history keeps every value before and after
+  const { criteriaGames, criteriaHistory, criteriaMapping, criteriaTopics, saveCriteria } = await import("../src/lib/criteria");
+  const userRow = async (acct: string) => (await q(`select * from app_user where cmu_account = '${acct}'`))[0] as unknown as Parameters<typeof saveCriteria>[1]["user"];
+  const [staff2, uA, uB] = [await userRow("ditc.staff2@mock.cmu.ac.th"), await userRow("instructor.a@mock.cmu.ac.th"), await userRow("instructor.b@mock.cmu.ac.th")];
+  const mapOf = await criteriaMapping(db, "anest_sim"), npo = (await criteriaTopics(db, "anest_sim")).find((t) => t.name === "NPO time")!;
+  const formWith = (o: Record<string, string>) => {
+    const f = new FormData(); // blank numbers keep their value; the mapping is always sent in full
+    for (const m of mapOf) f.set(`map_${m.topic_id}_${m.competency_id}`, String(Math.round(m.weight * 100)));
+    for (const [k, v] of Object.entries(o)) f.set(k, v);
+    return f;
+  };
+  const saveC = (user: typeof staff2, o: Record<string, string>, reason = "ทดสอบ", gameId = "anest_sim") => db.transaction((tx) => saveCriteria(tx, { user, gameId, form: formWith(o), reason }));
+  const totals = () => q("select attempt_id, total_score from attempt_result order by attempt_id").then((r) => JSON.stringify(r));
+  const before = await totals(), stricter = { [`max_${npo.id}`]: String(npo.max! - 1) };
+  need((await criteriaGames(db, staff2)).length > (await criteriaGames(db, uB)).length, "staff see every game, an instructor only their own");
+  need((await saveC(uB, stricter)) !== null, "no right to edit criteria");
+  need((await saveC(uB, stricter, "x", "spot_the_scam")) !== null, "a game the instructor does not teach");
+  need((await saveC(staff2, stricter, "  ")) !== null && (await saveC(staff2, stricter, "x".repeat(301))) !== null, "a reason is required");
+  need((await saveC(staff2, {})) !== null, "nothing changed, nothing saved");
+  need((await criteriaHistory(db, "anest_sim")).length === 0 && (await totals()) === before, "refused saves leave nothing behind");
+  need((await saveC(staff2, stricter, "อาจารย์ผู้สอนขอให้เข้มขึ้น")) === null, "staff save with a reason");
+  const [h] = await criteriaHistory(db, "anest_sim");
+  need(h.who.includes("คนที่ 2") && h.reason.includes("เข้มขึ้น") && h.changes.map((c) => `${c.what} ${c.from}>${c.to}`).join() === `NPO time · max ${npo.max}>${npo.max! - 1}`, "history: who, why, one value before and after");
+  need((await totals()) !== before, "every completed round is scored again");
+  need((await saveC(uA, { [`max_${npo.id}`]: String(npo.max) }, "กลับค่าเดิม")) === null && (await totals()) === before, "an instructor with the right can set it back, and the scores return");
+  need((await criteriaHistory(db, "anest_sim")).length === 2, "both changes are kept");
+  console.log("ok: criteria changes need the right and a reason; the history has who, why, before and after; scores follow");
+
   const pid = async (code: string) => ((await q(`select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = '${code}'`))[0] as { id: string }).id;
   const [s3, s30] = [await pid("679990003"), await pid("679990030")]; // section 1 and section 2 of Anest
   need((await commentsFor(db, s3, anes1)).length === 1 && (await commentsFor(db, s3, ge1)).length === 0, "a comment belongs to one course");

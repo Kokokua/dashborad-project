@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
-import { getDb, type Db } from "@/lib/db";
+import { atomic, getDb } from "@/lib/db";
 import { PASS_MARK, confirmedOutcomes, copyOutcomes, deleteOutcome, draftOutcomes, outcomeResults, outcomeTopics, saveOutcome, type Draft, type OutcomeResult, type OutcomeTopic } from "@/lib/outcomes";
 import { formId } from "@/lib/form";
 import { passes } from "@/lib/scoring";
@@ -14,16 +14,6 @@ import { INSTRUCTOR_NAV } from "../nav";
 function done(courseId: number, error: string | null): never {
   if (!error) revalidatePath("/", "layout");
   redirect(`/instructor/outcomes?course=${courseId}&${error ? `error=${encodeURIComponent(error)}` : "saved=1"}`);
-}
-
-/** Runs a write that returns an error message or null, and undoes all of it when there is a message. */
-async function atomic(write: (tx: Pick<Db, "query">) => Promise<string | null>) {
-  let error: string | null = null;
-  await (await getDb()).transaction(async (tx) => {
-    error = await write(tx);
-    if (error) await tx.rollback();
-  });
-  return error;
 }
 
 async function save(form: FormData) {

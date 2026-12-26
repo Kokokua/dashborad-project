@@ -83,7 +83,7 @@ try {
   await login(STUDENT.user, "/me");
   await show("6. นักศึกษาเข้าสู่ระบบ เห็นความเห็นของอาจารย์ก่อน", page.getByText(NOTE));
   must((await page.getByLabel("เขียนความเห็น").count()) === 0, "a student has no comment form");
-  await page.getByRole("button", { name: /อ่านความเห็นวันที่/ }).click();
+  await page.getByRole("button", { name: /^อ่านแล้ว/ }).click();
   await page.getByText("ใหม่", { exact: true }).waitFor({ state: "detached" });
   const outcome = page.locator("li", { hasText: "แยกแยะข้อความและเว็บไซต์หลอกลวงได้" }).last();
   await outcome.locator("summary").click();

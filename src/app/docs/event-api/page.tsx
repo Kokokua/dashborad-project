@@ -2,6 +2,7 @@
 import { requireRole } from "@/lib/auth";
 import { Markdown } from "@/lib/markdown";
 import { Card, PageTitle, Shell } from "@/components/ui";
+import { ADMIN_NAV } from "../../admin/nav";
 import { INSTRUCTOR_NAV } from "../../instructor/nav";
 import { docLink, readDoc } from "./files";
 
@@ -17,7 +18,7 @@ export default async function EventApiDocs() {
   const isAdmin = user.role === "admin";
   const [spec, standard] = await Promise.all([readDoc("spec", isAdmin), readDoc("standard", isAdmin)]);
   const nav = user.role === "instructor" ? INSTRUCTOR_NAV
-    : isAdmin ? [{ href: "/admin", label: "Monitoring" }] : [{ href: "/me", label: "ทักษะของฉัน" }];
+    : isAdmin ? ADMIN_NAV : [{ href: "/me", label: "ทักษะของฉัน" }];
 
   return (
     <Shell user={user} nav={nav}>
