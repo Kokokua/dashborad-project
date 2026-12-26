@@ -2,44 +2,50 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { getDb, type Db } from "@/lib/db";
 import { confirmedOutcomes, copyOutcomes, deleteOutcome, draftOutcomes, outcomeTopics, saveOutcome, type Draft, type OutcomeTopic } from "@/lib/outcomes";
+import { formId } from "@/lib/form";
 import { getPhases, instructorCourses, type Phase } from "@/lib/queries";
 import { Card, PageTitle, ScoreBar, Shell } from "@/components/ui";
 import { INSTRUCTOR_NAV } from "../nav";
-
-/** A database id from a form; 0 when it is missing or not a valid id, which never matches a row. */
-const id = (v: FormDataEntryValue | null) => { const n = Number(v); return Number.isInteger(n) && n > 0 && n < 2 ** 31 ? n : 0; };
 
 function done(courseId: number, error: string | null): never {
   if (!error) revalidatePath("/", "layout");
   redirect(`/instructor/outcomes?course=${courseId}&${error ? `error=${encodeURIComponent(error)}` : "saved=1"}`);
 }
 
+/** Runs a write that returns an error message or null, and undoes all of it when there is a message. */
+async function atomic(write: (tx: Pick<Db, "query">) => Promise<string | null>) {
+  let error: string | null = null;
+  await (await getDb()).transaction(async (tx) => {
+    error = await write(tx);
+    if (error) await tx.rollback();
+  });
+  return error;
+}
+
 async function save(form: FormData) {
   "use server";
   const user = await requireRole("instructor");
-  const courseId = id(form.get("course"));
-  const db = await getDb();
-  done(courseId, await db.transaction((tx) => saveOutcome(tx, {
-    userId: user.id, courseId, name: String(form.get("name") ?? ""), topicIds: form.getAll("topic").map(id),
-    draftId: id(form.get("draft")) || undefined, outcomeId: id(form.get("outcome")) || undefined,
+  const courseId = formId(form.get("course"));
+  done(courseId, await atomic((tx) => saveOutcome(tx, {
+    userId: user.id, courseId, name: String(form.get("name") ?? ""), topicIds: form.getAll("topic").map(formId),
+    draftId: formId(form.get("draft")) || undefined, outcomeId: formId(form.get("outcome")) || undefined,
   })));
 }
 
 async function remove(form: FormData) {
   "use server";
   const user = await requireRole("instructor");
-  const courseId = id(form.get("course"));
-  done(courseId, await deleteOutcome(await getDb(), { userId: user.id, courseId, outcomeId: id(form.get("outcome")) }));
+  const courseId = formId(form.get("course"));
+  done(courseId, await atomic((tx) => deleteOutcome(tx, { userId: user.id, courseId, outcomeId: formId(form.get("outcome")) })));
 }
 
 async function copy(form: FormData) {
   "use server";
   const user = await requireRole("instructor");
-  const courseId = id(form.get("course"));
-  const db = await getDb();
-  done(courseId, await db.transaction((tx) => copyOutcomes(tx, { userId: user.id, fromCourseId: id(form.get("from")), toCourseId: courseId })));
+  const courseId = formId(form.get("course"));
+  done(courseId, await atomic((tx) => copyOutcomes(tx, { userId: user.id, fromCourseId: formId(form.get("from")), toCourseId: courseId })));
 }
 
 export default async function OutcomesPage({ searchParams }: { searchParams: Promise<{ course?: string; saved?: string; error?: string }> }) {
@@ -104,7 +110,7 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
         </Card>
 
         {canEdit && (
-          <Card title="เพิ่ม LO เอง" sub="พิมพ์ตามเอกสารรายวิชา แล้วเลือกหัวข้อในเกมที่ตรงกัน">
+          <Card title="เพิ่ม LO เอง" sub="ใช้เมื่อรายวิชามี LO ที่ทีมเกมไม่ได้เสนอมา">
             <ul><OutcomeForm item={{ id: 0, name: "", topic_ids: [] }} kind="new" {...common} /></ul>
           </Card>
         )}
@@ -113,40 +119,52 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
   );
 }
 
+const WORDS = {
+  draft: { open: "แก้ก่อนยืนยัน", save: "ยืนยัน LO นี้" },
+  confirmed: { open: "แก้ไขหรือเอาออก", save: "บันทึกการแก้" },
+  new: { open: "เพิ่ม LO", save: "เพิ่มและยืนยัน" },
+};
+
+/** One outcome: short to read, with the editing fields folded away. Fields in a closed <details> are still sent, so "ยืนยัน" works without opening it. */
 function OutcomeForm({ item, kind, avg, fromGame, courseId, topics, phases, canEdit }: {
-  item: Draft; kind: "draft" | "confirmed" | "new"; avg?: number | null; fromGame?: boolean;
+  item: Draft; kind: keyof typeof WORDS; avg?: number | null; fromGame?: boolean;
   courseId: number; topics: OutcomeTopic[]; phases: Phase[]; canEdit: boolean;
 }) {
   const key = `${kind}-${item.id}`;
+  const about = item.name || "LO ใหม่"; // names the repeated buttons for screen readers
   const chosen = topics.filter((t) => item.topic_ids.includes(t.id));
+  const saveButton = (
+    <button aria-label={`${WORDS[kind].save}: ${about}`}
+      className="justify-self-start rounded-lg bg-accent px-4 py-1.5 text-sm font-medium text-white hover:opacity-90">{WORDS[kind].save}</button>
+  );
   return (
-    <li className={`rounded-lg border border-line p-3 ${kind === "draft" ? "border-l-4 border-l-warn" : kind === "confirmed" ? "border-l-4 border-l-good" : ""}`}>
-      <form action={save} className="grid gap-2">
-        <input type="hidden" name="course" value={courseId} />
-        {kind === "draft" && <input type="hidden" name="draft" value={item.id} />}
-        {kind === "confirmed" && <input type="hidden" name="outcome" value={item.id} />}
-        <div className="grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+    <li className={kind === "new" ? "" : `rounded-lg border border-l-4 border-line p-3 ${kind === "draft" ? "border-l-warn" : "border-l-good"}`}>
+      {kind !== "new" && (
+        <div className="mb-2 grid items-start gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
           <div>
-            <label htmlFor={`${key}-name`} className="mb-1 block text-xs text-muted">
-              {kind === "new" ? "ข้อความ LO" : `นักศึกษาต้องทำได้${fromGame ? " · มาจากร่างของทีมเกม" : ""}`}
-            </label>
-            <input id={`${key}-name`} name="name" defaultValue={item.name} required maxLength={300} readOnly={!canEdit}
-              placeholder="เช่น อธิบายวิธีตรวจสอบเว็บไซต์ก่อนกรอกข้อมูลได้"
-              className="w-full rounded border border-field bg-surface px-2 py-1.5 text-sm font-medium read-only:border-transparent read-only:bg-transparent read-only:px-0" />
+            <h3 className="break-words font-medium">{item.name}</h3>
+            <p className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+              <span className="text-muted">หัวข้อในเกม:</span>
+              {chosen.map((t) => <span key={t.id} className="rounded-full bg-accent-soft px-2 py-0.5 text-accent">{t.name}</span>)}
+            </p>
           </div>
-          {kind === "confirmed" && <div><span className="mb-1 block text-xs text-muted">เฉลี่ย section</span><ScoreBar score={avg ?? null} /></div>}
+          {kind === "confirmed" && <div><span className="mb-1 block text-xs text-muted">เฉลี่ยทั้ง section</span><ScoreBar score={avg ?? null} /></div>}
         </div>
-        {kind !== "new" && (
-          <p className="flex flex-wrap items-center gap-1 text-xs">
-            <span className="text-muted">หัวข้อในเกม:</span>
-            {chosen.map((t) => <span key={t.id} className="rounded-full bg-accent-soft px-2 py-0.5 text-accent">{t.name}</span>)}
-          </p>
-        )}
-        {canEdit && (
-          <>
-            <details open={kind === "new"}>
-              <summary className="cursor-pointer text-sm text-accent">{kind === "new" ? "เลือกหัวข้อในเกม" : "แก้หัวข้อ"}</summary>
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+      )}
+      {canEdit && (
+        <form action={save} aria-label={`${WORDS[kind].open}: ${about}`} className="grid gap-2">
+          <input type="hidden" name="course" value={courseId} />
+          {kind === "draft" && <input type="hidden" name="draft" value={item.id} />}
+          {kind === "confirmed" && <input type="hidden" name="outcome" value={item.id} />}
+          <details>
+            <summary className="w-fit cursor-pointer text-sm text-accent" aria-label={`${WORDS[kind].open}: ${about}`}>{WORDS[kind].open}</summary>
+            <div className="mt-2 grid gap-3">
+              <div>
+                <label htmlFor={`${key}-name`} className="mb-1 block text-sm">นักศึกษาต้องทำอะไรได้</label>
+                <textarea id={`${key}-name`} name="name" defaultValue={item.name} required={kind !== "draft"} maxLength={300} rows={2}
+                  placeholder="เช่น อธิบายวิธีตรวจสอบเว็บไซต์ก่อนกรอกข้อมูลได้" className="w-full rounded border border-field bg-surface px-2 py-1.5 text-sm" />
+              </div>
+              <div role="group" aria-label="หัวข้อในเกมที่ตรงกับ LO นี้" className="grid gap-3 sm:grid-cols-2">
                 {phases.filter((p) => topics.some((t) => t.phase_id === p.id)).map((p) => (
                   <fieldset key={p.id} className="rounded border border-line px-2 pb-2">
                     <legend className="px-1 text-xs text-muted">{p.name}</legend>
@@ -158,22 +176,19 @@ function OutcomeForm({ item, kind, avg, fromGame, courseId, topics, phases, canE
                   </fieldset>
                 ))}
               </div>
-            </details>
-            <button className={`justify-self-start rounded-lg px-4 py-1.5 text-sm font-medium ${kind === "confirmed" ? "border border-accent text-accent hover:bg-accent-soft" : "bg-accent text-white hover:opacity-90"}`}>
-              {kind === "draft" ? "ยืนยัน LO นี้" : kind === "confirmed" ? "บันทึกการแก้" : "เพิ่มและยืนยัน"}
-            </button>
-          </>
-        )}
-      </form>
-      {canEdit && kind === "confirmed" && (
-        <details className="mt-2 text-sm">
-          <summary className="cursor-pointer text-bad">เอาออก…</summary>
-          <form action={remove} className="mt-1 flex flex-wrap items-center gap-2">
-            <input type="hidden" name="course" value={courseId} /><input type="hidden" name="outcome" value={item.id} />
-            <button className="rounded border border-bad px-3 py-1 font-medium text-bad hover:bg-[#f8e0de]">ยืนยันเอา LO นี้ออก</button>
-            <span className="text-xs text-muted">{fromGame ? "ร่างของทีมเกมจะกลับไปรอตรวจ" : "ข้อความที่พิมพ์ไว้จะหายไป"}</span>
-          </form>
-        </details>
+              {kind !== "draft" && (
+                <div className="flex flex-wrap items-center gap-4">
+                  {saveButton}
+                  {kind === "confirmed" && (
+                    <button formAction={remove} formNoValidate aria-label={`เอา LO ออก: ${about}`}
+                      className="rounded-lg border border-bad px-3 py-1.5 text-sm text-bad hover:bg-[#f8e0de]">{fromGame ? "เอาออก (ร่างของทีมเกมจะกลับไปรอตรวจ)" : "ลบ LO นี้"}</button>
+                  )}
+                </div>
+              )}
+            </div>
+          </details>
+          {kind === "draft" && saveButton}
+        </form>
       )}
     </li>
   );

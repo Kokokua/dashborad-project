@@ -33,7 +33,7 @@ export function Comments({ list, viewerId, hidden, add, remove, error }: {
                   <span>{c.author} · {fmtDateTime(c.created_at)}</span>
                   {remove && c.author_id === viewerId && (
                     <details>
-                      <summary className="cursor-pointer text-bad">ลบ…</summary>
+                      <summary className="cursor-pointer text-bad" aria-label={`ลบความเห็นวันที่ ${fmtDateTime(c.created_at)}`}>ลบ…</summary>
                       <form action={remove} className="mt-1">
                         {fields}<input type="hidden" name="comment" value={c.id} />
                         <button className="rounded border border-bad px-2 py-1 font-medium text-bad hover:bg-[#f8e0de]">ยืนยันลบความเห็นนี้</button>

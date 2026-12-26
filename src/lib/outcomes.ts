@@ -1,6 +1,7 @@
 // Learning outcomes of a course. The game team proposes drafts in the game template; a draft never counts
 // until an instructor of the course confirms it. Every write checks the right to edit here, not only in the page.
 import type { PGlite } from "@electric-sql/pglite";
+import { cleanText } from "./form";
 import { LATEST_IN_COURSE } from "./sql";
 
 type Q = Pick<PGlite, "query">;
@@ -45,11 +46,12 @@ const DENIED = "บัญชีนี้แก้ learning outcome ของร�
 
 export interface SaveOutcome { userId: number; courseId: number; name: string; topicIds: number[]; draftId?: number; outcomeId?: number }
 
-/** Confirms a draft, adds a new outcome, or changes one. Returns an error message, or null when saved. Run inside a transaction. */
+/** Confirms a draft, adds a new outcome, or changes one. Returns an error message, or null when saved.
+ *  Run inside a transaction and roll it back when a message comes back. */
 export async function saveOutcome(db: Q, o: SaveOutcome): Promise<string | null> {
   const gameId = await editableGame(db, o.userId, o.courseId);
   if (!gameId) return DENIED;
-  const name = o.name.trim();
+  const name = cleanText(o.name).replace(/\s+/g, " ");
   if (!name || name.length > 300) return "ข้อความ learning outcome ต้องมี 1–300 ตัวอักษร";
   const topicIds = [...new Set(o.topicIds)];
   if (!topicIds.length) return "เลือกหัวข้อในเกมอย่างน้อย 1 หัวข้อ";
@@ -86,7 +88,8 @@ export async function deleteOutcome(db: Q, o: { userId: number; courseId: number
   return null;
 }
 
-/** Copies the confirmed outcomes of another section of the same game; the ones already there (same draft or same text) are skipped. */
+/** Copies the confirmed outcomes of another section of the same game; the ones already there (same draft or same text) are skipped.
+ *  Run inside a transaction and roll it back when a message comes back. */
 export async function copyOutcomes(db: Q, o: { userId: number; fromCourseId: number; toCourseId: number }): Promise<string | null> {
   const [from, to] = [await editableGame(db, o.userId, o.fromCourseId), await editableGame(db, o.userId, o.toCourseId)];
   if (!from || !to) return DENIED;

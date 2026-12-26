@@ -55,11 +55,11 @@ try {
   await page.getByRole("link", { name: "GE-DL101 sec 2" }).click();
   await show("2. อาจารย์เปิดหน้า Learning outcome เห็นร่างจากทีมเกม ยังไม่ถูกใช้คิดคะแนน", page.getByRole("heading", { name: "ร่างจากทีมเกม รอตรวจ 3 ข้อ" }));
   await show("Section นี้ยังไม่มีข้อที่ยืนยัน นักศึกษาจึงยังไม่เห็นอะไร", page.getByRole("heading", { name: "ยืนยันแล้ว 0 ข้อ" }));
-  const draft = page.locator("li", { has: page.getByRole("button", { name: "ยืนยัน LO นี้" }) }).first();
-  await draft.getByText("แก้หัวข้อ").click();
+  const draft = page.locator("li", { has: page.getByRole("button", { name: /^ยืนยัน LO นี้/ }) }).first();
+  await draft.locator("summary").click();
   await draft.getByLabel("ชวนลงทุนผลตอบแทนสูง").uncheck();
   await show("3. ถ้าไม่ตรง อาจารย์แก้ข้อความหรือเอาหัวข้อออกได้ แล้วกดยืนยัน", draft);
-  await draft.getByRole("button", { name: "ยืนยัน LO นี้" }).click();
+  await draft.getByRole("button", { name: /^ยืนยัน LO นี้/ }).click();
   await show("ยืนยันแล้ว ระบบคิดค่าเฉลี่ยของ section จากรอบที่เล่นไปแล้วทันที", page.getByRole("heading", { name: "ยืนยันแล้ว 1 ข้อ" }));
   must((await page.getByRole("heading", { name: "ร่างจากทีมเกม รอตรวจ 2 ข้อ" }).count()) === 1, "one draft fewer");
 

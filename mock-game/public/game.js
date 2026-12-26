@@ -181,8 +181,6 @@ const show = (...nodes) => {
 };
 const score = (topic, v) => { const [min, max] = RANGES[topic]; return Math.max(0, Math.min(100, 100 - ((v - min) / (max - min)) * 100)); };
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-const stars = (s) => { s = Math.round(s); return s >= 80 ? 3 : s >= 60 ? 2 : s >= 40 ? 1 : 0; };
-const starText = (n) => "★".repeat(n) + "☆".repeat(3 - n);
 
 function sceneBar(stepLabel, sceneIndex) {
   return h("div", { class: "scene-bar" },
@@ -649,7 +647,6 @@ function resultScreen() {
   show(
     h("p", { class: "step" }, "จบเรื่อง · ภารกิจสำเร็จ"),
     h("h1", {}, `คะแนนรวม ${total}`),
-    h("p", { class: "stars", role: "img", "aria-label": `${stars(total)} จาก 3 ดาว` }, starText(stars(total))),
     h("p", { class: "muted score-note" }, "คะแนนนี้คำนวณเบื้องต้นจากเกณฑ์ตั้งต้นของเกม คะแนนและทักษะตามเกณฑ์ล่าสุดของอาจารย์ดูใน dashboard"),
     vnStage({
       mood: "mood-clear", portrait: ART.phoomHappy, portraitAlt: "ภูมิยิ้มดีใจ",
@@ -658,10 +655,9 @@ function resultScreen() {
       line: "รอดแล้ว! ขอบคุณมากนะที่ช่วยดึงสติและวางแผนรับมือทันเวลา คราวหน้าเราจะเช็กให้ชัวร์ก่อนกดลิงก์ทุกครั้งเลย!",
     }),
     h("table", { class: "result-table" },
-      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "ฉาก"), h("th", { scope: "col" }, "คะแนน"), h("th", { scope: "col" }, "ดาว"))),
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "ฉาก"), h("th", { scope: "col" }, "คะแนน"))),
       h("tbody", {}, LEVELS.map((l, k) => h("tr", {},
-        h("td", {}, l.name), h("td", {}, Math.round(levelScores[k])),
-        h("td", {}, h("span", { class: "stars", style: "font-size:18px;margin:0", role: "img", "aria-label": `${stars(levelScores[k])} จาก 3 ดาว` }, starText(stars(levelScores[k])))))))),
+        h("td", {}, l.name), h("td", {}, Math.round(levelScores[k])))))),
     h("div", { id: "result-note", "aria-live": "polite" }, resultNote()),
     h("div", { class: "row" },
       h("a", { class: "btn", href: `${me.dashboard}/?next=${encodeURIComponent("/me?game=spot_the_scam")}`, target: "_blank", rel: "noopener" }, "ดูผลของฉันใน dashboard"),

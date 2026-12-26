@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { addComment, commentsFor, deleteComment } from "@/lib/comments";
 import { getDb, one } from "@/lib/db";
+import { formId } from "@/lib/form";
 import { instructorCoursesFor, pickCourse } from "@/lib/queries";
 import { PageTitle, Shell } from "@/components/ui";
 import { Comments } from "@/components/comments";
@@ -15,8 +16,8 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Back to the comment box of the same student and course. The ids come from the form, so they are checked before use. */
 function back(form: FormData, error: string | null): never {
-  const student = String(form.get("student") ?? ""), course = Number(form.get("course"));
-  if (!UUID.test(student) || !Number.isInteger(course)) notFound();
+  const student = String(form.get("student") ?? ""), course = formId(form.get("course"));
+  if (!UUID.test(student) || !course) notFound();
   if (!error) revalidatePath("/", "layout");
   redirect(`/instructor/students/${student}?course=${course}${error ? `&error=${encodeURIComponent(error)}` : ""}#comments`);
 }
@@ -24,16 +25,15 @@ function back(form: FormData, error: string | null): never {
 async function add(form: FormData) {
   "use server";
   const user = await requireRole("instructor");
-  const participantId = String(form.get("student") ?? ""), courseId = Number(form.get("course"));
-  if (!UUID.test(participantId) || !Number.isInteger(courseId)) notFound();
+  const participantId = String(form.get("student") ?? ""), courseId = formId(form.get("course"));
+  if (!UUID.test(participantId)) notFound();
   back(form, await addComment(await getDb(), { userId: user.id, courseId, participantId, body: String(form.get("body") ?? "") }));
 }
 
 async function remove(form: FormData) {
   "use server";
   const user = await requireRole("instructor");
-  const commentId = Number(form.get("comment"));
-  if (Number.isInteger(commentId)) await deleteComment(await getDb(), { userId: user.id, commentId });
+  await deleteComment(await getDb(), { userId: user.id, commentId: formId(form.get("comment")) });
   back(form, null);
 }
 

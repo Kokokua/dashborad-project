@@ -1,5 +1,6 @@
 // One-way comments from an instructor to one learner in one course. The learner reads them and cannot reply.
 import type { PGlite } from "@electric-sql/pglite";
+import { cleanText } from "./form";
 
 type Q = Pick<PGlite, "query">;
 
@@ -8,7 +9,7 @@ export interface Comment { id: number; body: string; created_at: string; author_
 
 /** Saved only when the author teaches the course and the learner is in it. Returns an error message, or null when saved. */
 export async function addComment(db: Q, c: { userId: number; courseId: number; participantId: string; body: string }): Promise<string | null> {
-  const body = c.body.trim();
+  const body = cleanText(c.body);
   if (!body || body.length > MAX_COMMENT) return `ความเห็นต้องมี 1–${MAX_COMMENT} ตัวอักษร`;
   const saved = await db.query(
     `insert into comment (course_id, participant_id, author_id, body)

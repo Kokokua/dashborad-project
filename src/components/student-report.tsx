@@ -104,6 +104,35 @@ export async function StudentReport({ participantId, courseId, viewer }: {
           hint={strongest ? `${fmt(strongest.score)} คะแนน` : undefined} />
       </div>
 
+      {outcomes.length > 0 && (
+        <Card title="ผลตาม Learning outcome (LO) ของรายวิชา" sub="สิ่งที่ต้องทำได้หลังเรียน ตามที่อาจารย์ยืนยัน · คะแนนรอบล่าสุด เฉลี่ยจากหัวข้อในเกมที่ตรงกัน กดที่แต่ละข้อเพื่อดูหัวข้อ">
+          <ul className="grid gap-2">
+            {outcomes.map((o) => (
+              <li key={o.id}>
+                <details>
+                  <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_9rem] items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-bg">
+                    <span className="min-w-0 break-words font-medium">{o.name}</span><ScoreBar score={outcomeScore(o.topic_ids, topicScoreById)} />
+                  </summary>
+                  <ul className="mb-2 ml-4 grid gap-0.5 border-l border-line pl-3">
+                    {o.topic_ids.map((id) => (
+                      <li key={id} className="grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-2 text-xs text-muted">
+                        <span className="min-w-0 break-words">{topicById.get(id)?.name}</span><ScoreBar score={topicScoreById.get(id) ?? null} />
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {outcomes.length === 0 && viewer === "instructor" && (
+        <p className="rounded-lg border border-line bg-surface p-3 text-sm text-muted">
+          section นี้ยังไม่ได้ยืนยัน learning outcome นักศึกษาจึงยังไม่เห็นผลตาม LO ·{" "}
+          <Link href={`/instructor/outcomes?course=${r.course.course_id}`} className="font-medium text-accent hover:underline">ตรวจร่างจากทีมเกม</Link>
+        </p>
+      )}
+
       {reported < leafTopics.length && (
         <p className={`rounded-lg p-3 text-sm ${band(65).bg}`}>
           รอบล่าสุดเล่นครบ {reported}/{leafTopics.length} หัวข้อ · หัวข้อที่เกมไม่ได้ส่งมานับเป็น 0 คะแนน
@@ -154,35 +183,6 @@ export async function StudentReport({ participantId, courseId, viewer }: {
           </ol>}
         </Card>
       </div>
-
-      {outcomes.length > 0 && (
-        <Card title="ผลตาม Learning outcome (LO) ของรายวิชา" sub="สิ่งที่ต้องทำได้หลังเรียน ตามที่อาจารย์ยืนยัน · คะแนนรอบล่าสุด เฉลี่ยจากหัวข้อในเกมที่ตรงกัน">
-          <ul className="grid gap-2">
-            {outcomes.map((o) => (
-              <li key={o.id}>
-                <details>
-                  <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_9rem] items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-bg">
-                    <span className="min-w-0 break-words font-medium">{o.name}</span><ScoreBar score={outcomeScore(o.topic_ids, topicScoreById)} />
-                  </summary>
-                  <ul className="mb-2 ml-4 grid gap-0.5 border-l border-line pl-3">
-                    {o.topic_ids.map((id) => (
-                      <li key={id} className="grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-2 text-xs text-muted">
-                        <span className="min-w-0 break-words">{topicById.get(id)?.name}</span><ScoreBar score={topicScoreById.get(id) ?? null} />
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-      {outcomes.length === 0 && viewer === "instructor" && (
-        <p className="rounded-lg border border-line bg-surface p-3 text-sm text-muted">
-          section นี้ยังไม่ได้ยืนยัน learning outcome นักศึกษาจึงยังไม่เห็นผลตาม LO ·{" "}
-          <Link href={`/instructor/outcomes?course=${r.course.course_id}`} className="font-medium text-accent hover:underline">ตรวจร่างจากทีมเกม</Link>
-        </p>
-      )}
 
       <div className="grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3" title="แนวโน้มคะแนนรวม" sub="ทุกรอบที่เล่นจบ เส้นประคือเกณฑ์ระดับ A (80) และ C (60) · A–F คือระดับผลการเล่นในเกม ไม่ใช่เกรดวิชา">

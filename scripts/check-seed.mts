@@ -365,6 +365,7 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await save({ topicIds: [(await outcomeTopics(db, anes1))[0].id] })) !== null, "topics of another game are refused");
   const child = await num("select min(id) n from topic where parent_id is not null");
   need((await save({ courseId: anes1, draftId: undefined, topicIds: [child] })) !== null, "sub-topics are refused");
+  need((await save({ name: "\u0000 " })) !== null, "a name of only NUL and spaces is empty");
   need((await save({ name: " " })) !== null && (await save({ name: "x".repeat(301) })) !== null, "name length");
   need((await confirmedOutcomes(db, ge1)).length === 0, "refused writes leave nothing behind");
   need((await save({})) === null, "confirm a draft");

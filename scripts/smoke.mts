@@ -59,6 +59,33 @@ check("student sees confirmed outcomes only", anestHtml.includes("ผลตา�
 const NOTE = "ลองทบทวน WHO checklist";
 check("a comment reaches its student and nobody else", anestHtml.includes(NOTE) && !anestHtml.includes("ส่งความเห็น") && !scamMe.includes(NOTE));
 check("a comment stays in its course", !(await (await get("/me?game=spot_the_scam", stuAnest)).text()).includes(NOTE) && !aMultiHtml.includes(NOTE) && aMultiHtml.includes("ส่งความเห็น"));
+// the forms are hidden from other accounts, but anyone can post them: replay อาจารย์ ก.'s own forms with other cookies
+const trialId = outA.replaceAll("<!-- -->", "").match(/outcomes\?course=(\d+)"[^>]*>GE-DL101 sec ทดลองเล่น/)?.[1];
+const trialPath = `/instructor/outcomes?course=${trialId}`;
+check("the trial section is found", Boolean(trialId));
+const trial = await (await get(trialPath, insA)).text();
+const formOf = (html: string, mark: string) => {
+  const form = html.split("<form").find((x) => x.includes(mark)) ?? "";
+  const fields = new FormData();
+  for (const m of form.split("</form>")[0].matchAll(/<input[^>]*>/g)) {
+    const at = (n: string) => m[0].match(new RegExp(`${n}="([^"]*)"`))?.[1];
+    if (at("name") && (at("type") !== "checkbox" || m[0].includes("checked"))) fields.append(at("name")!, at("value") ?? "");
+  }
+  return fields;
+};
+const post303 = async (path: string, cookie: string, fields: FormData) => (await fetch(URL + path, { method: "POST", redirect: "manual", headers: { cookie }, body: fields })).headers.get("location") ?? "";
+const confirmForm = formOf(trial, "ยืนยัน LO นี้"); confirmForm.set("name", "LO จากคนที่ไม่มีสิทธิ์");
+const byB = await post303(trialPath, insB, confirmForm), byStudent = await post303(trialPath, stuAnest, confirmForm);
+check("another instructor cannot confirm by posting the form", byB.includes("error=") && !byB.includes("saved=1"), byB);
+check("a student cannot confirm by posting the form", byStudent.endsWith("/me"), byStudent);
+const noteForm = formOf(aMultiHtml, "ส่งความเห็น"); noteForm.set("body", "ความเห็นจากคนที่ไม่มีสิทธิ์");
+const noteByB = await post303(`/instructor/students/${multiPid}`, insB, noteForm), noteByStudent = await post303(`/instructor/students/${multiPid}`, stuScam, noteForm);
+check("another instructor cannot comment by posting the form", noteByB.includes("error="), noteByB);
+check("a student cannot comment by posting the form", noteByStudent.endsWith("/me"), noteByStudent);
+const huge = formOf(aMultiHtml, "ส่งความเห็น"); huge.set("body", "x"); huge.set("course", "1e21");
+check("a course id out of range is not a server error", (await fetch(`${URL}/instructor/students/${multiPid}`, { method: "POST", redirect: "manual", headers: { cookie: insA }, body: huge })).status < 500);
+const trialAfter = await (await get(trialPath, insA)).text(), noteAfter = await (await get(`/instructor/students/${multiPid}?game=spot_the_scam`, insA)).text();
+check("nothing was written by the refused posts", trialAfter.includes("รอตรวจ 3 ข้อ") && !trialAfter.includes("LO จากคนที่ไม่มีสิทธิ์") && !noteAfter.includes("ความเห็นจากคนที่ไม่มีสิทธิ์"));
 const nextEvil = (await get("/demo-login?user=2&next=//evil.example")).headers.get("location") ?? "";
 check("demo-login ignores an off-site next", !nextEvil.includes("evil.example"), nextEvil);
 

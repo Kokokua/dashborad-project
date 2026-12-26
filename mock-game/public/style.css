@@ -11,7 +11,7 @@
 :root {
   --bg: #f4f6f8; --surface: #ffffff; --ink: #14232a; --muted: #56676e; --line: #d9e2e3;
   --accent: #3b3fb6; --accent-soft: #e8e9fb; --good: #256b29; --good-soft: #e3f1e4;
-  --bad: #b3261e; --bad-soft: #f8e0de; --code: #f1f4f6; --star: #8f6700; --warn: #8a5200; --warn-soft: #fbeed6;
+  --bad: #b3261e; --bad-soft: #f8e0de; --code: #f1f4f6; --warn: #8a5200; --warn-soft: #fbeed6;
   --field: #7d8d94; /* borders of fields and answer buttons: 3.4:1 on white (WCAG 1.4.11) */
 }
 * { box-sizing: border-box; }
@@ -202,7 +202,6 @@ input { font: inherit; padding: 10px 12px; border: 1px solid var(--field); borde
 .order button:disabled { opacity: .35; cursor: default; }
 
 /* ---------------- Result & Side JSON Panel ---------------- */
-.stars { color: var(--star); letter-spacing: 2px; font-size: 24px; margin: 4px 0; }
 .result-table { border-collapse: collapse; width: 100%; max-width: 580px; margin: 12px 0; font-size: 15px; }
 .result-table th, .result-table td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; }
 

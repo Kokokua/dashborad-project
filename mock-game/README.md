@@ -7,7 +7,7 @@
 
 | ส่วน | ไฟล์ | ทำอะไร |
 |---|---|---|
-| หน้าเกม | `public/index.html`, `game.js`, `style.css` | login ด้วย CMU Account (จำลอง), 3 ด่าน, หน้าสรุปผลพร้อมดาว, แผง "JSON ที่เกมส่งไป dashboard" |
+| หน้าเกม | `public/index.html`, `game.js`, `style.css` | login ด้วย CMU Account (จำลอง), 3 ด่าน, หน้าสรุปผล, แผง "JSON ที่เกมส่งไป dashboard" |
 | server ของเกม | `server.mjs` (Node ไม่มี dependency) | รู้ว่าใคร login อยู่ · **เก็บ API key ไว้ฝั่ง server** · ส่งต่อ event ไป `POST /api/v1/events` ของ dashboard |
 
 - server ใส่ `participant.student_code` จาก session เอง เบราว์เซอร์จึงส่งผลแทนคนอื่นไม่ได้
@@ -48,5 +48,5 @@ pnpm demo       # dashboard http://localhost:3000 + เกม http://localhost:3
 pnpm play:game                          # เล่นครบ 1 รอบใน Edge แล้วตรวจว่า event ทั้ง 8 ถูกรับ
 pnpm play:game --shots docs/demo/shots  # เก็บภาพทุกหน้าจอ
 pnpm play:game --offline --student 679990107  # เล่นแบบเน็ตหลุด → กลับมาออนไลน์ → ส่งซ้ำ แล้วตรวจว่า dashboard มีรอบเดียว
-pnpm play:game --video docs/demo --slow 650 --student 679990104   # วิดีโอ mp4 ~77 วินาที (เกม → dashboard → ดาว → หน้าที่มา) + docs/demo/narration.md บทพากย์ตามวินาที · ต้องมี ffmpeg ใน PATH
+pnpm play:game --video docs/demo --slow 650 --student 679990104   # วิดีโอ mp4 ~77 วินาที (เกม → dashboard → หน้าที่มา) + docs/demo/narration.md บทพากย์ตามวินาที · ต้องมี ffmpeg ใน PATH
 ```

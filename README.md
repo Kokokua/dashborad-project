@@ -1,109 +1,75 @@
-# Skill Dashboard — prototype v0.1
+# Skill Dashboard: เดโมสำหรับวิชา Software Project
 
-Dashboard วิเคราะห์ทักษะผู้เรียนจากเกมจำลองทางการแพทย์ (DITC × คณะแพทยศาสตร์)
-เวอร์ชันนี้รองรับเกม **Anest Sim** และเกมตัวอย่าง **Spot the Scam** (`mock-game/`) และเพิ่มเกมอื่นได้โดยไม่ต้องแก้โค้ด
-**ทุกคนและทุกคะแนนในระบบเป็นข้อมูลสมมติ**
+เว็บที่รับผลจากเกมการเรียนรู้ แปลงเป็นคะแนนทักษะและ learning outcome (LO) แล้วแสดงให้นักศึกษา อาจารย์ และเจ้าหน้าที่
+ผู้จัดทำ: Nawapon Sriboonreang 662115026 · Phutthichai Hankamjohn 662115035
 
-## วิธีทำงาน (AI-native SDLC)
+> **ทุกคนและทุกคะแนนเป็นข้อมูลสมมติ** (รหัส 67999xxxx) ข้อความ LO ที่ขึ้นต้นว่า "(ตัวอย่าง)" ทีมเขียนเองเพื่อสาธิต ไม่ใช่ของรายวิชาจริง
+> ข้อมูลอยู่ในหน่วยความจำ ปิดแล้วเปิดใหม่ข้อมูลกลับเป็นค่าเริ่มต้น
 
-ทุกขั้นมีไฟล์ markdown ใน git และคนเป็นผู้อนุมัติแต่ละขั้น:
+## มีอะไรใหม่จากต้นแบบ 22 ธ.ค.
 
-| ขั้น | ไฟล์ |
+| ฟีเจอร์ใน proposal | ทำอะไรได้ในเดโมนี้ |
 |---|---|
-| วางแผน: ทำไม เพื่อใคร ตัดสินใจอะไรแล้ว | [`docs/intent.md`](docs/intent.md) |
-| ออกแบบ: requirement R-xx และวิธีตรวจ | [`docs/spec.md`](docs/spec.md) |
-| เขียนโค้ด: งาน P-xx ที่จะทำต่อ | [`docs/plan.md`](docs/plan.md) |
-| กติกาสำหรับ Claude และเพื่อนร่วมทีม | [`CLAUDE.md`](CLAUDE.md) |
+| 6 และ 10 การจับคู่ LO | ทีมเกมใส่ร่างมาในไฟล์ template · อาจารย์ตรวจ แก้ แล้วกดยืนยัน · เพิ่มเองได้ · คัดลอกจาก section อื่นได้ · ร่างที่ยังไม่ยืนยันไม่ถูกใช้คิดคะแนนและนักศึกษาไม่เห็น |
+| 9 ความเห็นถึงนักศึกษา | อาจารย์เขียนความเห็นในหน้านักศึกษา · เห็นเฉพาะคนนั้นกับอาจารย์ผู้สอน · นักศึกษาอ่านได้อย่างเดียว |
+| 7 หน้านักศึกษา | แสดงผลตาม LO และกดดูได้ว่ามาจากหัวข้อไหนในเกม · เอาการแสดงผลแบบดาวออก |
 
-## เริ่มใช้งาน
+ยังไม่ได้ทำ: คำขอถึงเจ้าหน้าที่, ผลแบบ S/U, หน้าจัดการรายวิชาและรายชื่อ, นำเข้า CSV, ล็อกอินด้วยรหัสผ่านจริง, ฐานข้อมูลถาวร
 
-ต้องมี Node.js 22.9 ขึ้นไป (`pnpm game` และ `pnpm demo` ใช้ `--env-file-if-exists`) และ pnpm
+## เปิดใช้งาน
+
+ต้องมี Node.js 22.9 ขึ้นไป และ pnpm (`npm i -g pnpm`)
 
 ```bash
 pnpm install
-pnpm dev            # http://localhost:3000  (โหมดพัฒนา)
-# หรือ
-pnpm build && pnpm start   # โหมด production เร็วกว่าตอนเดโม
+pnpm build
+pnpm demo
 ```
 
-ครั้งแรกที่เปิดหน้าเว็บ ระบบสร้างฐานข้อมูลในหน่วยความจำและข้อมูลสมมติ ใช้เวลาประมาณ 5–10 วินาที
-ปิดเซิร์ฟเวอร์แล้วข้อมูลจะกลับเป็นค่าเริ่มต้น
+เปิด http://localhost:3000 (เว็บ) และ http://localhost:3001 (เกมตัวอย่าง) · ครั้งแรกใช้เวลาสร้างข้อมูล 5–10 วินาที · กด Ctrl+C เพื่อปิด
 
-## บัญชีเดโม
+## ลองใน 5 นาที
 
-**เข้าสู่ระบบด้วย CMU Account (จำลอง)** ที่หน้าแรก: รหัสนักศึกษาหรืออีเมล CMU สมมติ + PIN `1234` (เปลี่ยนได้ด้วย `DEMO_PIN` ใน `.env.local`)
-บัญชีสำหรับผู้ฟังทดลองเล่นเกม Spot the Scam: `679990101` ถึง `679990110`
+1. **อาจารย์ยืนยัน LO:** เปิด http://localhost:3000/demo-login?user=2&next=/instructor/outcomes แล้วเลือก **GE-DL101 sec 2** จะเห็นร่างจากทีมเกม 3 ข้อ กดยืนยัน 1 ข้อ แล้วลองคัดลอกจาก sec 1
+2. **อาจารย์เขียนความเห็น:** เมนู "ภาพรวมรุ่น" เลือก Spot the Scam, sec 2 แล้วกดชื่อ 679990126 เขียนความเห็นแล้วกดส่ง
+3. **นักศึกษาเห็นผล:** เปิด http://localhost:3000/demo-login?user=77 จะเห็นความเห็นและผลตาม LO ที่เพิ่งยืนยัน
+4. **เล่นเกมจริง:** เปิด http://localhost:3001 ใช้รหัส `679990101` ถึง `679990110` PIN `1234` จบแล้วกด "ดูผลของฉันใน dashboard"
+5. **เจ้าหน้าที่ตรวจไฟล์เกมใหม่:** เปิด http://localhost:3000/demo-login?user=1 หัวข้อ "เพิ่มเกมใหม่จาก template" กดใส่ตัวอย่าง แล้วกดตรวจก่อน
 
-หรือเลือกบทบาทจากทางลัดในหน้าแรก หรือใช้ลิงก์ตรง:
+ปุ่ม "เปลี่ยนผู้ใช้" มุมขวาบนใช้สลับบทบาท
 
 | บทบาท | ลิงก์ |
 |---|---|
-| ผู้เรียน 679990003 (Anest Sim) | `/demo-login?user=6` |
-| ผู้สอน อาจารย์ ก. (Anest Sim sec 1–2 + Spot the Scam ทุก section, แก้เกณฑ์ได้) | `/demo-login?user=2` |
-| ผู้สอน อาจารย์ ข. (sec 2, ดูเกณฑ์อย่างเดียว) | `/demo-login?user=3` |
-| ผู้ดูแลระบบ DITC | `/demo-login?user=1` |
+| นักศึกษา 679990003 (ลง 2 เกม มีความเห็นและผล LO แล้ว) | http://localhost:3000/demo-login?user=6 |
+| อาจารย์ ก. (แก้ได้) | http://localhost:3000/demo-login?user=2 |
+| อาจารย์ ข. (ดูอย่างเดียว) | http://localhost:3000/demo-login?user=3 |
+| เจ้าหน้าที่ DITC | http://localhost:3000/demo-login?user=1 |
 
-## เกม mock Spot the Scam (นำเสนอ 22 ธ.ค.)
+## ไฟล์ template ของเกม
 
-```bash
-pnpm build   # ครั้งแรก
-pnpm demo    # dashboard http://localhost:3000 + เกม http://localhost:3001
+ดูตัวอย่างใน `docs/framework-template.json` ส่วนที่เพิ่มในเดโมนี้คือ `suggested_outcomes` (ไม่ใส่ก็ได้)
+
+```json
+"suggested_outcomes": [
+  { "name": "แยกแยะข้อความและเว็บไซต์หลอกลวงได้", "topics": ["sms_bank", "web_redflag"] }
+]
 ```
 
-เล่นเกมด้วยบัญชี `679990101`–`679990110` (PIN `1234`) เปิดลิ้นชัก JSON ด้านขวาได้จากปุ่มมุมขวาบนหรือ `?devtools=1` เพื่อดู JSON ที่ส่งเข้า dashboard
-จบเกมแล้วกด "ดูผลของฉันใน dashboard" · รายละเอียดใน [`mock-game/README.md`](mock-game/README.md)
-ทดสอบอัตโนมัติ: `pnpm play:game` (เล่นครบ 1 รอบใน Edge แล้วตรวจว่า event ถูกรับครบ, `--offline` ทดสอบเน็ตหลุด) · `pnpm smoke` ตรวจผ่าน HTTP 45 กรณี (หน้าแต่ละบทบาท, login, Event API, สิทธิ์หน้า trace, CSV, นักศึกษาหลายเกม)
-วิดีโอเดโม: `pnpm play:game --video docs/demo --slow 650 --student 679990104` (ต้องมี ffmpeg) ได้ mp4 + `docs/demo/narration.md` บทพากย์ตามวินาที
+`topics` ใช้รหัสหัวข้อระดับบนสุดของเกม · คะแนนของ LO คือค่าเฉลี่ยของหัวข้อเหล่านั้นในรอบล่าสุด · วิธีส่งผลจากเกมอยู่ใน `docs/event-api-spec.md`
 
-## จำลองเกมส่งข้อมูล (สำหรับเดโมสด)
+## การทดสอบ
 
-```bash
-pnpm simulate --student 679990007 --skill 0.9   # เปิดเซิร์ฟเวอร์ไว้ก่อน
-```
-
-นักศึกษา 679990007 ยังไม่เคยเล่น หลังรันคำสั่ง ให้รีเฟรชหน้า `/demo-login?user=10` จะเห็นผลทันที
-ถ้าเซิร์ฟเวอร์ไม่ได้อยู่ที่พอร์ต 3000 ให้เติม `--url http://localhost:3100`
-
-## ตรวจสอบ
-
-```bash
-pnpm test         # สูตรคะแนนเทียบตัวอย่างใน Anest score.xlsx
-pnpm check:seed   # สร้างฐานข้อมูล + ตรวจว่าไม่มีรหัสนักศึกษาใน event, event ที่ถูกปฏิเสธไม่ค้าง, แก้เกณฑ์แล้วคะแนนเปลี่ยน,
-                  # เกณฑ์ Excel ครบ, และเพิ่มเกมใหม่จาก docs/framework-template.json ได้
-pnpm lint
-pnpm smoke --url http://localhost:3100   # server ที่เปิดอยู่: หน้าแต่ละบทบาท, login, Event API, สิทธิ์หน้า trace, CSV, นักศึกษาหลายเกม (45 กรณี)
-pnpm play:game --game http://localhost:3101 [--offline]   # เล่นเกมครบรอบใน Edge แล้วตรวจว่า dashboard รับครบ
-```
-
-## โครงสร้าง
-
-| path | หน้าที่ |
+| คำสั่ง | ตรวจอะไร |
 |---|---|
-| `supabase/migrations/0001_schema.sql` | schema กลาง (ใช้กับ Supabase/Postgres ได้ตรง ๆ) |
-| `supabase/migrations/0003_competency_per_game.sql` | ทักษะแยกตามเกม (แต่ละเกมมีชุดทักษะของตัวเอง) |
-| `supabase/migrations/0002_rls.sql` | Row Level Security สำหรับ Supabase (prototype ตรวจสิทธิ์ในโค้ดแทน) |
-| `src/lib/scoring.ts` | สูตรคะแนน (pure function + test) |
-| `src/lib/framework-anest.ts` | เกณฑ์ Anest Sim จาก Excel และ mapping หัวข้อ → ทักษะ 7 ด้าน |
-| `src/lib/ingest.ts` | รับ event → แปลงเป็นรหัสแฝง → เก็บ → คิดคะแนน |
-| `src/lib/seed.ts` | ข้อมูลสมมติ Anest Sim 48 คน ส่งผ่าน ingest เดียวกับเกมจริง |
-| `src/lib/seed-scam.ts` + `docs/spot-the-scam.json` | เกม mock Spot the Scam: เกณฑ์ 3 ด่าน 3 ทักษะ, วิชา GE 2 section 30 คน, บัญชีผู้ฟัง 679990101–110 |
-| `src/app/api/v1/events` | Event API สำหรับทีมเกม (`docs/event-api-spec.md`) |
-| `src/app/me`, `instructor`, `admin` | หน้าผู้เรียน ผู้สอน ผู้ดูแลระบบ |
-| `src/app/attempts/[id]` | หน้าที่มาของคะแนนรายรอบ: JSON → คะแนนหัวข้อ → ทักษะ |
-| `mock-game/` | เกม Spot the Scam (server ของเกม + หน้าเกม, คิวออฟไลน์) |
-| `scripts/` | `demo.mjs` (เปิด 2 แอป), `play-game.mts` (e2e + วิดีโอ), `smoke.mts`, `screenshots.mts`, `simulate.mts`, `check-seed.mts` |
-| `docs/` | เอกสารออกแบบ, ER, wireframe, screenshot · นำเสนอ 22 ธ.ค.: `skill-dashboard-22dec.pptx`, `demo-script.md`, `demo/` (วิดีโอ + บทพากย์), `game-integration-standard.md` |
+| `pnpm test` | สูตรคะแนนและการตรวจข้อมูลที่กรอก |
+| `pnpm check:seed` | กติกาข้อมูลและสิทธิ์ เช่น ร่างไม่ถูกนับ, อาจารย์นอกรายวิชาเขียนไม่ได้ |
+| `pnpm lint` | รูปแบบโค้ด |
+| `pnpm smoke` | แต่ละบทบาทเปิดได้เฉพาะหน้าของตัวเอง (เปิด `pnpm demo` ก่อน) |
+| `pnpm play:game` | เล่นเกมจนจบใน Microsoft Edge แล้วเช็กผล (เปิด `pnpm demo` ก่อน) |
+| `pnpm course:demo` | LO และความเห็น ตั้งแต่ร่างจนนักศึกษาเห็น ใน Microsoft Edge (เปิด `pnpm demo` ก่อน) |
 
-## เพิ่มเกมใหม่
+## ข้อจำกัด
 
-ไม่ต้องแก้โค้ด: เขียนเกณฑ์ของเกมเป็น JSON ตามตัวอย่าง `docs/framework-template.json`
-(phase → หัวข้อ/หัวข้อย่อย → metric, min, max · `competencies` ทักษะของเกมนั้น · mapping หัวข้อ → รหัสทักษะ)
-แล้ววางในหน้า Monitoring ของ admin หัวข้อ "เพิ่มเกมใหม่จาก template" ระบบตรวจทั้งไฟล์ก่อนบันทึก
-เกณฑ์ของ Anest Sim ก็ถูกนำเข้าผ่านฟังก์ชันเดียวกันนี้ (`src/lib/import-framework.ts`)
-
-## ย้ายไป Supabase (S1)
-
-1. สร้าง project แล้วรัน `0001_schema.sql`, `0003_competency_per_game.sql` และ `0002_rls.sql` ตามลำดับ
-2. เปลี่ยน `src/lib/db.ts` ให้ใช้ connection string ของ Supabase แทน PGlite (ฟังก์ชัน `rows`/`one` ใช้เหมือนเดิม)
-3. นำเข้าเกณฑ์ด้วย `seedFramework` อย่างเดียว ไม่ต้องใช้ข้อมูลสมมติ
-4. เปลี่ยน demo login เป็น CMU Account ผ่าน Supabase Auth
+- การเข้าสู่ระบบเป็นแบบจำลอง ลิงก์ `demo-login` เข้าได้โดยไม่ใช้รหัสผ่าน จึงห้ามนำขึ้นเซิร์ฟเวอร์สาธารณะ
+- API key ในโค้ดเป็นค่าสมมติสำหรับเดโม
+- เกณฑ์คะแนน ทักษะ และ LO ยังไม่ได้รับการยืนยันจากอาจารย์ผู้สอน
