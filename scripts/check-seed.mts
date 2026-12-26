@@ -343,7 +343,7 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
 // ---------------------------------------------------------------- course version: learning outcomes and comments
 {
   const { confirmedOutcomes, copyOutcomes, deleteOutcome, draftOutcomes, outcomeResults, outcomeTopics, saveOutcome } = await import("../src/lib/outcomes");
-  const { addComment, commentsFor, deleteComment } = await import("../src/lib/comments");
+  const { addComment, commentsFor, deleteComment, markRead, unreadComments } = await import("../src/lib/comments");
   const need = (ok: boolean, what: string) => { if (!ok) throw new Error(`course check failed: ${what}`); };
   const num = async (sql: string) => Number(((await q(sql))[0] as { n: number }).n);
   const insA = await num("select id n from app_user where cmu_account = 'instructor.a@mock.cmu.ac.th'");
@@ -422,6 +422,14 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
     && (await addComment(db, { userId: insB, courseId: anes2, participantId: s30, body: "x".repeat(1001) })) !== null, "comment length");
   need((await addComment(db, { userId: insB, courseId: anes2, participantId: s30, body: "ดีขึ้นมาก" })) === null, "instructor B comments in section 2");
   const mineC = (await commentsFor(db, s30, anes2))[0];
+  const userOf = (code: string) => num(`select id n from app_user where student_code = '${code}'`);
+  await markRead(db, { userId: insB, commentId: mineC.id });
+  await markRead(db, { userId: await userOf("679990003"), commentId: mineC.id });
+  need((await commentsFor(db, s30, anes2))[0].read_at === null && (await unreadComments(db, s30)).get(anes2) === 1, "only the learner it was written to can mark it as read");
+  await markRead(db, { userId: await userOf("679990030"), commentId: mineC.id });
+  const firstRead = (await commentsFor(db, s30, anes2))[0].read_at;
+  await markRead(db, { userId: await userOf("679990030"), commentId: mineC.id });
+  need(firstRead !== null && String((await commentsFor(db, s30, anes2))[0].read_at) === String(firstRead) && !(await unreadComments(db, s30)).size, "read once, the first time is kept");
   await deleteComment(db, { userId: insA, commentId: mineC.id });
   need((await commentsFor(db, s30, anes2)).length === 1, "another instructor cannot delete it");
   await deleteComment(db, { userId: insB, commentId: mineC.id });

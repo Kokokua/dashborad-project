@@ -16,10 +16,10 @@ import { INSTRUCTOR_NAV } from "./nav";
 const AT_RISK_SCORE = 60;
 const DROP = 5;
 
-function riskReasons(s: StudentRow): string[] {
+function riskReasons(s: StudentRow, below: number): string[] {
   const out: string[] = [];
   if (s.attempts === 0) out.push("ยังไม่เคยเล่นจบ");
-  if (s.latest != null && s.latest < AT_RISK_SCORE) out.push(`คะแนนล่าสุดต่ำกว่า ${AT_RISK_SCORE}`);
+  if (s.latest != null && s.latest < below) out.push(`คะแนนล่าสุดต่ำกว่า ${below}`);
   if (s.latest != null && s.previous != null && s.latest - s.previous <= -DROP) out.push(`ลดลง ${s.previous - s.latest} คะแนน`);
   return out;
 }
@@ -52,7 +52,8 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
   const [o, comps, phases] = await Promise.all([courseOverview(course.id), getCompetencies(course.game_id), getPhases(course.game_id)]);
   const played = o.students.filter((s) => s.attempts > 0);
   const avgLatest = played.length ? played.reduce((a, s) => a + (s.latest ?? 0), 0) / played.length : null;
-  const atRisk = o.students.map((s) => ({ s, why: riskReasons(s) })).filter((x) => x.why.length)
+  const riskBelow = course.result_format === "su" ? course.pass_mark : AT_RISK_SCORE; // everyone with U is on the follow-up list
+  const atRisk = o.students.map((s) => ({ s, why: riskReasons(s, riskBelow) })).filter((x) => x.why.length)
     .sort((a, b) => (a.s.latest ?? -1) - (b.s.latest ?? -1));
   const format = course.result_format;
   const groupOf = (s: StudentRow) => (format === "score" ? RANGES.find(([, min]) => (s.latest ?? 0) >= min)![0] : s.grade);
@@ -116,7 +117,7 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="นักศึกษาในรายวิชา" value={course.students} hint={`เล่นจบแล้ว ${played.length} คน`} />
           <Stat label="คะแนนเฉลี่ยรอบล่าสุด" value={fmt(avgLatest)} hint="เฉลี่ยจากคนที่เล่นแล้ว" />
-          <Stat label="ควรติดตาม" value={<span className={atRisk.length ? "text-bad" : ""}>{atRisk.length}</span>} hint={`คะแนน < ${AT_RISK_SCORE}, ลดลง ≥ ${DROP} หรือยังไม่เล่นจบ`} />
+          <Stat label="ควรติดตาม" value={<span className={atRisk.length ? "text-bad" : ""}>{atRisk.length}</span>} hint={`คะแนน < ${riskBelow}, ลดลง ≥ ${DROP} หรือยังไม่เล่นจบ`} />
           <Stat label="ทักษะที่รุ่นอ่อนที่สุด" value={<span className="text-lg">{weakest?.c.name ?? "–"}</span>}
             hint={weakest ? `เฉลี่ย ${fmt(weakest.s)} คะแนน` : undefined} />
         </div>
@@ -146,7 +147,7 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
         </div>
 
         <Card title="นักศึกษาที่ควรติดตาม"
-          sub={`เข้าข้อใดข้อหนึ่ง: คะแนนรอบล่าสุดต่ำกว่า ${AT_RISK_SCORE} · ลดลงจากรอบก่อนตั้งแต่ ${DROP} คะแนน · ยังไม่เคยเล่นจบ (กฎตายตัว ไม่ใช่การทำนาย) · เรียงจากคะแนนล่าสุดต่ำไปสูง คลิกเพื่อดูรายละเอียดรายคน`}>
+          sub={`เข้าข้อใดข้อหนึ่ง: คะแนนรอบล่าสุดต่ำกว่า ${riskBelow}${course.result_format === "su" ? " (เส้นผ่านของ S/U)" : ""} · ลดลงจากรอบก่อนตั้งแต่ ${DROP} คะแนน · ยังไม่เคยเล่นจบ (กฎตายตัว ไม่ใช่การทำนาย) · เรียงจากคะแนนล่าสุดต่ำไปสูง คลิกเพื่อดูรายละเอียดรายคน`}>
           {atRisk.length === 0 ? <p className="text-sm text-muted">ไม่มี</p> : (
             <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {atRisk.map(({ s, why }) => (

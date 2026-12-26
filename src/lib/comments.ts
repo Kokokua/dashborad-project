@@ -5,7 +5,7 @@ import { cleanText } from "./form";
 type Q = Pick<PGlite, "query">;
 
 export const MAX_COMMENT = 1000;
-export interface Comment { id: number; body: string; created_at: string; author_id: number; author: string }
+export interface Comment { id: number; body: string; created_at: string; read_at: string | null; author_id: number; author: string }
 
 /** Saved only when the author teaches the course and the learner is in it. Returns an error message, or null when saved. */
 export async function addComment(db: Q, c: { userId: number; courseId: number; participantId: string; body: string }): Promise<string | null> {
@@ -25,8 +25,21 @@ export async function deleteComment(db: Q, c: { userId: number; commentId: numbe
   await db.query("delete from comment where id = $1 and author_id = $2", [c.commentId, c.userId]);
 }
 
+/** Only the learner it was written to can mark it as read; the first time counts. */
+export async function markRead(db: Q, c: { userId: number; commentId: number }) {
+  await db.query(
+    "update comment set read_at = now() where id = $1 and read_at is null and participant_id = (select id from participant where user_id = $2)",
+    [c.commentId, c.userId]);
+}
+
+/** New comments of one learner, counted per course: shown on the course tabs. */
+export const unreadComments = async (db: Q, participantId: string) =>
+  new Map((await db.query<{ course_id: number; n: number }>(
+    "select course_id, count(*)::int as n from comment where participant_id = $1 and read_at is null group by course_id", [participantId]))
+    .rows.map((r) => [r.course_id, r.n]));
+
 /** Newest first. The caller has already checked that the viewer is this learner or teaches this course. */
 export const commentsFor = async (db: Q, participantId: string, courseId: number) =>
   (await db.query<Comment>(
-    `select c.id, c.body, c.created_at, c.author_id, u.display_name as author from comment c join app_user u on u.id = c.author_id
+    `select c.id, c.body, c.created_at, c.read_at, c.author_id, u.display_name as author from comment c join app_user u on u.id = c.author_id
      where c.participant_id = $1 and c.course_id = $2 order by c.created_at desc, c.id desc`, [participantId, courseId])).rows;

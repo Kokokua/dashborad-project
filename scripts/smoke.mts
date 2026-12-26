@@ -85,6 +85,11 @@ const noteForm = formOf(aMultiHtml, "ส่งความเห็น"); noteFo
 const noteByB = await post303(`/instructor/students/${multiPid}`, insB, noteForm), noteByStudent = await post303(`/instructor/students/${multiPid}`, stuScam, noteForm);
 check("another instructor cannot comment by posting the form", noteByB.includes("error="), noteByB);
 check("a student cannot comment by posting the form", noteByStudent.endsWith("/me"), noteByStudent);
+const readForm = formOf(anestHtml, "อ่านแล้ว"); // the seeded comment of 679990003, posted by another student
+await post303("/me", stuScam, readForm);
+check("a new comment is marked, and only its reader can clear the mark", anestHtml.includes(">ใหม่</span>") && (await (await get("/me", stuAnest)).text()).includes(">ใหม่</span>") && Boolean(readForm.get("comment")));
+await post303("/me", stuAnest, readForm);
+check("after the student presses read, the mark is gone", !(await (await get("/me", stuAnest)).text()).includes(">ใหม่</span>"));
 const huge = formOf(aMultiHtml, "ส่งความเห็น"); huge.set("body", "x"); huge.set("course", "1e21");
 check("a course id out of range is not a server error", (await fetch(`${URL}/instructor/students/${multiPid}`, { method: "POST", redirect: "manual", headers: { cookie: insA }, body: huge })).status < 500);
 const trialAfter = await (await get(trialPath, insA)).text(), noteAfter = await (await get(`/instructor/students/${multiPid}?game=spot_the_scam`, insA)).text();

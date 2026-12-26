@@ -9,8 +9,9 @@ import { confirmedOutcomes } from "@/lib/outcomes";
 import { outcomeScore, passes, practiceSkills, type ResultRule } from "@/lib/scoring";
 
 /** Tabs for a student enrolled in several games/courses (D-48, P-38); nothing when there is only one. */
-export function CourseSwitcher({ courses, current, path }: {
+export function CourseSwitcher({ courses, current, path, unread }: {
   courses: { course_id: number; game_name: string; code: string; section: string }[]; current: number; path: string;
+  unread?: Map<number, number>; // new comments per course
 }) {
   if (courses.length < 2) return null;
   return (
@@ -20,6 +21,7 @@ export function CourseSwitcher({ courses, current, path }: {
         <Link key={c.course_id} href={`${path}?course=${c.course_id}`} aria-current={c.course_id === current ? "page" : undefined}
           className={`rounded-lg border px-3 py-1.5 ${c.course_id === current ? "border-accent bg-accent text-white" : "border-line bg-surface text-muted hover:border-accent hover:text-accent"}`}>
           {c.game_name} <span className="opacity-80">· {c.code} sec {c.section}</span>
+          {!!unread?.get(c.course_id) && <span className="ml-2 rounded-full bg-[#fbeed6] px-2 py-0.5 text-xs font-medium text-warn">ความเห็นใหม่ {unread.get(c.course_id)}</span>}
         </Link>
       ))}
     </nav>

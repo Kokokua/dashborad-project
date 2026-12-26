@@ -1,11 +1,20 @@
+import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
-import { commentsFor } from "@/lib/comments";
+import { commentsFor, markRead, unreadComments } from "@/lib/comments";
 import { getDb } from "@/lib/db";
+import { formId } from "@/lib/form";
 import { participantCourses, participantForUser, pickCourse } from "@/lib/queries";
 import { Card, PageTitle, Shell } from "@/components/ui";
 import { Comments } from "@/components/comments";
 import { CourseSwitcher, StudentReport } from "@/components/student-report";
 import { PrintButton } from "@/components/print-button";
+
+async function read(form: FormData) {
+  "use server";
+  const user = await requireRole("student");
+  await markRead(await getDb(), { userId: user.id, commentId: formId(form.get("comment")) });
+  revalidatePath("/", "layout");
+}
 
 export default async function MePage({ searchParams }: { searchParams: Promise<{ course?: string; game?: string }> }) {
   const user = await requireRole("student");
@@ -21,8 +30,8 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
       <PageTitle title="ทักษะของฉัน" game={course?.game_name}
         sub={course ? `${course.code} ${course.name} · sec ${course.section} · ภาค ${course.term}` : undefined}
         right={<PrintButton />} />
-      {course && <CourseSwitcher courses={courses} current={course.course_id} path="/me" />}
-      <Comments list={comments} viewerId={user.id} />
+      {course && <CourseSwitcher courses={courses} current={course.course_id} path="/me" unread={p && await unreadComments(await getDb(), p.id)} />}
+      <Comments list={comments} viewerId={user.id} read={read} />
       {p && course
         ? <StudentReport participantId={p.id} courseId={course.course_id} viewer="student" />
         : (
