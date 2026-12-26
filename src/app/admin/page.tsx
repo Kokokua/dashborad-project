@@ -97,7 +97,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     <details className="mt-1 text-xs">
                       <summary className="cursor-pointer rounded-md px-2 py-1 text-muted hover:bg-bg hover:text-bad">รีเซ็ตเกมนี้เพื่อเดโมเพิ่มเกมสด…</summary>
                       <form action={resetDemoGame} className="mt-1 rounded-md border border-bad/40 p-2">
-                        <p>ลบเกณฑ์ คีย์ รอบเล่น และ log การรับข้อมูลของ Spot the Scam เท่านั้น (คงรายวิชาและรายชื่อ นศ. ไว้) เพื่อเดโมการเพิ่มเกมจาก JSON ใหม่ · ไม่กระทบ Anest Sim</p>
+                        <p>ลบเกณฑ์ ประวัติการแก้เกณฑ์ LO ที่ยืนยันไว้ คีย์ รอบเล่น และ log การรับข้อมูลของ Spot the Scam เท่านั้น (คงรายวิชาและรายชื่อ นศ. ไว้) เพื่อเดโมการเพิ่มเกมจาก JSON ใหม่ · ไม่กระทบ Anest Sim</p>
                         <input type="hidden" name="game_id" value={g.id} />
                         <button className="mt-1.5 w-full rounded-md bg-bad px-2 py-1 font-medium text-white hover:opacity-90">ยืนยันลบเกณฑ์ Spot the Scam (โหมดเดโม)</button>
                       </form>

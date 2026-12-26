@@ -20,7 +20,7 @@ export async function GET(req: Request) {
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : null);
-  const skillCols = comps.map((c) => c.name_en);
+  const skillCols = comps.map((c) => c.name_en ?? c.name);
 
   let header: string[];
   let lines: unknown[][];

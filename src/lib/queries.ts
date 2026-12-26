@@ -6,7 +6,7 @@ import { LATEST_IN_COURSE } from "./sql";
 export { MIN_COHORT, cohortVisible } from "./scoring";
 
 
-export interface Competency { id: number; code: string; name: string; short_name: string; name_en: string; description: string; target: number }
+export interface Competency { id: number; code: string; name: string; short_name: string; name_en: string | null; description: string; target: number }
 export interface Phase { id: number; code: string; name: string }
 
 /** Skills of one game (each game has its own set, D-28). */
@@ -19,6 +19,10 @@ export const getMapping = (gameId: string) =>
   rows<{ topic_id: number; competency_id: number }>(
     `select tc.topic_id, tc.competency_id from topic_competency tc join topic t on t.id = tc.topic_id where t.game_id = $1`,
     [gameId]);
+
+/** Letters of the game's own scale, best first. */
+export const gradeLetters = async (gameId: string) =>
+  (await rows<{ grade: string }>("select grade from grade_scale where game_id = $1 order by min_score desc", [gameId])).map((g) => g.grade);
 
 export const getPhases = (gameId: string) =>
   rows<Phase>("select id, code, name from phase where game_id = $1 order by sort", [gameId]);
@@ -98,17 +102,18 @@ export async function topicScores(attemptId: string) {
 }
 
 /** Everything needed to show how one attempt's JSON events became topic scores and skills (R-32). */
-export async function attemptTrace(attemptId: string) {
+/** `courseId` = the section it was opened from; it decides how the result is shown when the student is in several sections of the game. */
+export async function attemptTrace(attemptId: string, courseId = 0) {
   const head = await one<{
     attempt_id: string; participant_id: string; status: string; started_at: string; completed_at: string | null;
-    game_id: string; game_name: string; activity: string; total: number | null; grade: string | null;
+    game_id: string; game_name: string; activity: string; total: number | null; grade: string | null; course_id: number | null;
   } & ResultRule>(
     `select a.id as attempt_id, a.participant_id, a.status, a.started_at, a.completed_at, g.id as game_id, g.name as game_name,
-            ac.code as activity, r.total_score::float8 as total, r.grade, coalesce(c.result_format, 'grade') as result_format, coalesce(c.pass_mark, 60) as pass_mark
+            ac.code as activity, r.total_score::float8 as total, r.grade, coalesce(c.result_format, 'grade') as result_format, coalesce(c.pass_mark, 60) as pass_mark, c.id as course_id
      from attempt a join activity ac on ac.id = a.activity_id join game g on g.id = ac.game_id
      left join lateral (select c.* from enrollment e join course c on c.id = e.course_id
-       where e.participant_id = a.participant_id and c.game_id = ac.game_id order by c.id limit 1) c on true -- the section decides how the result is shown
-     left join attempt_result r on r.attempt_id = a.id where a.id = $1`, [attemptId]);
+       where e.participant_id = a.participant_id and c.game_id = ac.game_id order by c.id = $2 desc, c.id limit 1) c on true
+     left join attempt_result r on r.attempt_id = a.id where a.id = $1`, [attemptId, courseId]);
   if (!head) return null;
   const [events, topics, skills, mapping] = await Promise.all([
     rows<{ id: number; type: string; event_id: string | null; occurred_at: string; received_at: string; payload: Record<string, unknown> }>(

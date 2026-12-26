@@ -152,6 +152,8 @@ for (let i = 0; i < 40 && !limited; i++) {
 }
 check("Event API stops a key after 600 requests a minute, with a time to wait", sentOk <= 600 && limited > 0 && limited <= 60, `${sentOk} ${limited}`);
 check("another key is not affected", (await fetch(`${URL}/api/v1/events`, { method: "POST", headers: { "x-api-key": KEY }, body: "not json" })).status === 400);
+check("staff cannot match a student code to a pseudonym on the roster page", !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(rosterStaff.split("<main")[1]));
+check("a badly formed round id is not a server error", (await get(`/attempts/${"-".repeat(36)}`, admin)).status === 404);
 const nextEvil = (await get("/demo-login?user=2&next=//evil.example")).headers.get("location") ?? "";
 check("demo-login ignores an off-site next", !nextEvil.includes("evil.example"), nextEvil);
 

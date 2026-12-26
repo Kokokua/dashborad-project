@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { addComment, commentsFor, deleteComment } from "@/lib/comments";
 import { getDb, one } from "@/lib/db";
-import { formId } from "@/lib/form";
+import { formId, isUuid } from "@/lib/form";
 import { instructorCoursesFor, pickCourse } from "@/lib/queries";
 import { PageTitle, Shell } from "@/components/ui";
 import { Comments } from "@/components/comments";
@@ -12,12 +12,10 @@ import { CourseSwitcher, StudentReport } from "@/components/student-report";
 import { PrintButton } from "@/components/print-button";
 import { INSTRUCTOR_NAV } from "../../nav";
 
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
 /** Back to the comment box of the same student and course. The ids come from the form, so they are checked before use. */
 function back(form: FormData, error: string | null): never {
   const student = String(form.get("student") ?? ""), course = formId(form.get("course"));
-  if (!UUID.test(student) || !course) notFound();
+  if (!isUuid(student) || !course) notFound();
   if (!error) revalidatePath("/", "layout");
   redirect(`/instructor/students/${student}?course=${course}${error ? `&error=${encodeURIComponent(error)}` : ""}#comments`);
 }
@@ -26,7 +24,7 @@ async function add(form: FormData) {
   "use server";
   const user = await requireRole("instructor");
   const participantId = String(form.get("student") ?? ""), courseId = formId(form.get("course"));
-  if (!UUID.test(participantId)) notFound();
+  if (!isUuid(participantId)) notFound();
   back(form, await addComment(await getDb(), { userId: user.id, courseId, participantId, body: String(form.get("body") ?? "") }));
 }
 
@@ -45,7 +43,7 @@ export default async function StudentDetail({ params, searchParams }: {
   const q = await searchParams;
   // Only students enrolled in a course this instructor teaches, and only those courses (a student may play several games,
   // D-48 P-38); otherwise behave as if it does not exist.
-  if (!UUID.test(id)) notFound();
+  if (!isUuid(id)) notFound();
   const courses = await instructorCoursesFor(user.id, id);
   const course = pickCourse(courses, q);
   if (!course) notFound();

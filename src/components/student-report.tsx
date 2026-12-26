@@ -94,7 +94,7 @@ export async function StudentReport({ participantId, courseId, viewer }: {
         <Stat label="คะแนนรอบล่าสุด" value={fmt(r.latest.total)} hint={<>
           {delta == null ? `เล่นเมื่อ ${fmtDate(r.latest.completed_at)}`
             : <span className={delta >= 0 ? "text-good" : "text-bad"}>{delta >= 0 ? "▲" : "▼"} {Math.abs(delta)} จากรอบก่อน</span>}
-          <Link href={`/attempts/${r.latest.attempt_id}`} className="no-print mt-1 block font-medium text-accent hover:underline">
+          <Link href={`/attempts/${r.latest.attempt_id}?course=${r.course.course_id}`} className="no-print mt-1 block font-medium text-accent hover:underline">
             ดูที่มาของคะแนนรอบนี้ →
           </Link>
         </>}><GradeBadge grade={r.latest.grade} /></Stat>
@@ -170,13 +170,13 @@ export async function StudentReport({ participantId, courseId, viewer }: {
                     <span className="font-semibold">{c.name}</span>
                     <span className={`text-lg font-semibold tabular ${b.text}`}>{fmt(c.score)}</span>
                   </div>
-                  <p className="text-xs text-muted">{c.description}</p>
+                  <p className="text-xs">{c.description}</p>
                   {items.length > 0 && (
                     <ul className="mt-2 grid gap-1 text-sm">
                       {items.map((t) => (
                         <li key={t.topic_id} className="flex justify-between gap-2">
                           <span className="min-w-0 break-words" title={label(t)}>{label(t)}</span>
-                          <span className="shrink-0 text-muted tabular">
+                          <span className="shrink-0 tabular">
                             {t.raw == null ? did(t) : `${did(t)} ครั้ง`} · {fmt(t.score)}
                           </span>
                         </li>
@@ -208,7 +208,7 @@ export async function StudentReport({ participantId, courseId, viewer }: {
                     <td>{fmtDate(a.completed_at)}</td>
                     <td className="text-right tabular">{fmt(a.total)}</td>
                     {r.course.result_format !== "score" && <td className="text-right"><GradeBadge grade={a.grade} /></td>}
-                    <td className="no-print text-right"><Link href={`/attempts/${a.attempt_id}`} className="text-xs text-accent hover:underline" aria-label={`ที่มาของคะแนนรอบ ${a.no}`}>ที่มา</Link></td>
+                    <td className="no-print text-right"><Link href={`/attempts/${a.attempt_id}?course=${r.course.course_id}`} className="text-xs text-accent hover:underline" aria-label={`ที่มาของคะแนนรอบ ${a.no}`}>ที่มา</Link></td>
                   </tr>
                 ))}
               </tbody>

@@ -144,6 +144,7 @@ export async function resetDemoGameFramework(db: Q, gameId: string): Promise<{ o
     return { ok: false, error: "อนุญาตให้รีเซ็ตโหมดเดโมเฉพาะเกม spot_the_scam เท่านั้น" };
   }
   await db.query("delete from learning_outcome where game_id = $1", [gameId]); // drafts and confirmed ones: their topics go too
+  await db.query("delete from criteria_change where game_id = $1", [gameId]); // it names topics that are gone after the reset
   await db.query("delete from phase where game_id = $1", [gameId]);
   await db.query("delete from competency where game_id = $1", [gameId]);
   await db.query("delete from grade_scale where game_id = $1", [gameId]);

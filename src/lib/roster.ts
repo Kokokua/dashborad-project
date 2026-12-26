@@ -8,7 +8,8 @@ type Editor = Pick<User, "id" | "role">;
 
 export const MAX_ROSTER_LINES = 500;
 export interface RosterLine { code: string; name: string }
-export interface RosterRow { participant_id: string; student_code: string; display_name: string }
+/** No pseudonym here: next to a student code it would tell staff whose rounds they see on the monitoring page. */
+export interface RosterRow { student_code: string; display_name: string }
 export interface RosterCourse { id: number; code: string; name: string; section: string; term: string; game_name: string }
 
 // The demo holds fictitious people only, so a real student code is refused before it is stored.
@@ -48,7 +49,7 @@ const mayEdit = async (db: Q, user: Editor, courseId: number) => (await rosterCo
 
 export const roster = async (db: Q, courseId: number) =>
   (await db.query<RosterRow>(
-    `select p.id as participant_id, u.student_code, u.display_name from enrollment e
+    `select u.student_code, u.display_name from enrollment e
      join participant p on p.id = e.participant_id join app_user u on u.id = p.user_id where e.course_id = $1 order by u.student_code`, [courseId])).rows;
 
 /** Adds every student in the text, creating the account when it is new. Nothing is saved if one line is wrong. Run inside a transaction. */
@@ -70,8 +71,10 @@ export async function addStudents(db: Q, o: { user: Editor; courseId: number; te
 }
 
 /** Takes a student out of the section. Rounds and comments stay, so adding the student again brings everything back. */
-export async function withdrawStudent(db: Q, o: { user: Editor; courseId: number; participantId: string }): Promise<string | null> {
+export async function withdrawStudent(db: Q, o: { user: Editor; courseId: number; studentCode: string }): Promise<string | null> {
   if (!(await mayEdit(db, o.user, o.courseId))) return DENIED;
-  const gone = await db.query("delete from enrollment where course_id = $1 and participant_id::text = $2 returning participant_id", [o.courseId, o.participantId]);
+  const gone = await db.query(
+    `delete from enrollment where course_id = $1 and participant_id = (select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = $2)
+     returning course_id`, [o.courseId, cleanText(o.studentCode)]);
   return gone.rows.length ? null : "ไม่พบนักศึกษาคนนี้ใน section";
 }

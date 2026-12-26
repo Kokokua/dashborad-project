@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { one } from "@/lib/db";
+import { formId, isUuid } from "@/lib/form";
 import { attemptTrace, instructorCanSeeAttempt, participantForUser } from "@/lib/queries";
 import { Card, GradeBadge, More, PageTitle, ScoreBar, Shell, fmt, fmtDateTime } from "@/components/ui";
 import { ADMIN_NAV } from "../../admin/nav";
@@ -12,11 +13,11 @@ import { INSTRUCTOR_NAV } from "../../instructor/nav";
 const METRIC: Record<string, string> = { retry: "ครั้งที่ผิด", move: "ครั้งที่ย้าย" };
 const VERB: Record<string, string> = { retry: "ผิด", move: "ย้าย" };
 
-export default async function AttemptTrace({ params }: { params: Promise<{ id: string }> }) {
+export default async function AttemptTrace({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ course?: string }> }) {
   const user = await requireRole("student", "instructor", "admin");
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const t = await attemptTrace(id);
+  if (!isUuid(id)) notFound();
+  const t = await attemptTrace(id, formId((await searchParams).course ?? null));
   if (!t) notFound();
 
   const allowed = user.role === "admin"
@@ -31,8 +32,8 @@ export default async function AttemptTrace({ params }: { params: Promise<{ id: s
         "select u.student_code from participant p join app_user u on u.id = p.user_id where p.id = $1", [t.participant_id]))?.student_code}`;
   const nav = user.role === "instructor" ? INSTRUCTOR_NAV
     : user.role === "admin" ? ADMIN_NAV : [{ href: "/me", label: "ทักษะของฉัน" }];
-  const back = user.role === "instructor" ? { href: `/instructor/students/${t.participant_id}?game=${t.game_id}`, label: "← กลับไปหน้ารายคน" }
-    : user.role === "admin" ? { href: "/admin", label: "← กลับไป Monitoring" } : { href: `/me?game=${t.game_id}`, label: "← กลับไปทักษะของฉัน" };
+  const back = user.role === "instructor" ? { href: `/instructor/students/${t.participant_id}?course=${t.course_id}`, label: "← กลับไปหน้ารายคน" }
+    : user.role === "admin" ? { href: "/admin", label: "← กลับไป Monitoring" } : { href: `/me?course=${t.course_id}`, label: "← กลับไปทักษะของฉัน" };
   const reportPage = user.role === "student" ? "ทักษะของฉัน" : "รายคน";
   const isStudent = user.role === "student";
 
@@ -71,6 +72,7 @@ export default async function AttemptTrace({ params }: { params: Promise<{ id: s
   const skillExs = t.skills.map((s) => ({ s, from: skillFrom(s.competency_id).filter((f) => f.topic.score != null) }));
   const skillEx = skillExs.find((x) => x.from.length >= 2) ?? skillExs.find((x) => x.from.length === 1);
 
+  const from = t.course_id && user.role !== "admin" ? `?course=${t.course_id}` : "";
   const r = t.round;
   const fromCsv = t.events.some((e) => e.event_id === "csv:start"); // entered by the instructor, not sent by the game
   // M-1 (D-48): sub-topics the game did not send count as 0, but only in a scored round
@@ -96,12 +98,12 @@ export default async function AttemptTrace({ params }: { params: Promise<{ id: s
       {r.no != null && r.of > 1 && (
         <nav aria-label="เลือกรอบ" className="no-print mb-3 flex flex-wrap gap-2 text-sm">
           {r.prev
-            ? <Link href={`/attempts/${r.prev}`} className="rounded-lg border border-line bg-surface px-3 py-1.5 hover:border-accent hover:text-accent">← รอบที่ {r.no - 1}</Link>
+            ? <Link href={`/attempts/${r.prev}${from}`} className="rounded-lg border border-line bg-surface px-3 py-1.5 hover:border-accent hover:text-accent">← รอบที่ {r.no - 1}</Link>
             : <span className="rounded-lg border border-line px-3 py-1.5 text-muted">← รอบก่อน</span>}
           {r.next
-            ? <Link href={`/attempts/${r.next}`} className="rounded-lg border border-line bg-surface px-3 py-1.5 hover:border-accent hover:text-accent">รอบที่ {r.no + 1} →</Link>
+            ? <Link href={`/attempts/${r.next}${from}`} className="rounded-lg border border-line bg-surface px-3 py-1.5 hover:border-accent hover:text-accent">รอบที่ {r.no + 1} →</Link>
             : <span className="rounded-lg border border-line px-3 py-1.5 text-muted">รอบถัดไป →</span>}
-          {!isLatest && r.latest && <Link href={`/attempts/${r.latest}`} className="px-1 py-1.5 text-accent hover:underline">ไปรอบล่าสุด (รอบที่ {r.of})</Link>}
+          {!isLatest && r.latest && <Link href={`/attempts/${r.latest}${from}`} className="px-1 py-1.5 text-accent hover:underline">ไปรอบล่าสุด (รอบที่ {r.of})</Link>}
         </nav>
       )}
 

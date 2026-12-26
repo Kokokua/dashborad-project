@@ -439,6 +439,20 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await totals()) !== before, "every completed round is scored again");
   need((await saveC(uA, { [`max_${npo.id}`]: String(npo.max) }, "กลับค่าเดิม")) === null && (await totals()) === before, "an instructor with the right can set it back, and the scores return");
   need((await criteriaHistory(db, "anest_sim")).length === 2, "both changes are kept");
+  const pid = async (code: string) => ((await q(`select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = '${code}'`))[0] as { id: string }).id;
+  const [s3, s30] = [await pid("679990003"), await pid("679990030")]; // section 1 and section 2 of Anest
+  // a round that ends without a single topic has no score: it must not hide the student's last scored round from the class pages
+  {
+    const { ingestEvent } = await import("../src/lib/ingest");
+    const los = await confirmedOutcomes(db, anes1), snap = async () => JSON.stringify([...(await outcomeResults(db, anes1, los)).values()]);
+    const was = await snap(), attempt = "0b0e7a52-6f0e-4b4e-9f4b-2f3a5c6d7e8f";
+    for (const event of ["attempt_started", "attempt_completed"]) {
+      const r = await ingestEvent(db, "anest_sim", { event, event_id: event, attempt, activity: "anest_sim:case1", participant: { student_code: "679990003" }, occurred_at: "2026-12-20T03:00:00Z", payload: {} }, "2026-12-20T03:00:01Z");
+      need(r.ok, `empty round: ${JSON.stringify(r)}`);
+    }
+    need((await snap()) === was, "an empty finished round changes nothing on the class pages");
+  }
+
   // sections, instructor accounts and rosters
   const { addInstructor, allCourses, saveCourse, setEditRight } = await import("../src/lib/courses");
   const { addStudents, roster, withdrawStudent } = await import("../src/lib/roster");
@@ -462,10 +476,9 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need("error" in (await addTo(uB, sec9, "679990301\n662119999")) && (await roster(db, sec9)).length === 0 && (await num("select count(*) n from app_user where student_code = '679990301'")) === 0, "one wrong line: nothing is saved");
   const r1 = await addTo(uB, sec9, "student_code,name\n679990301,นักศึกษาใหม่\n679990003"), r2 = await addTo(staff2, sec9, "679990301\n679990302");
   need(!("error" in r1) && r1.added === 2 && !("error" in r2) && r2.added === 1 && r2.already === 1, "instructor and staff add students; the ones already there are counted apart");
-  const s3In = (await roster(db, sec9)).find((s) => s.student_code === "679990003")!;
-  const played3 = () => num(`select count(*) n from attempt where participant_id = '${s3In.participant_id}'`), had = await played3();
-  need((await withdrawStudent(db, { user: uA, courseId: sec9, participantId: s3In.participant_id })) !== null && (await withdrawStudent(db, { user: uB, courseId: sec9, participantId: "x" })) !== null, "withdraw: own section, existing student");
-  need((await withdrawStudent(db, { user: uB, courseId: sec9, participantId: s3In.participant_id })) === null && (await roster(db, sec9)).length === 2 && had > 0 && (await played3()) === had, "withdrawing keeps the rounds");
+  const played3 = () => num(`select count(*) n from attempt where participant_id = '${s3}'`), had = await played3();
+  need((await withdrawStudent(db, { user: uA, courseId: sec9, studentCode: "679990003" })) !== null && (await withdrawStudent(db, { user: uB, courseId: sec9, studentCode: "x" })) !== null, "withdraw: own section, existing student");
+  need((await withdrawStudent(db, { user: uB, courseId: sec9, studentCode: "679990003" })) === null && (await roster(db, sec9)).length === 2 && had > 0 && (await played3()) === had, "withdrawing keeps the rounds");
   // requests to staff
   const { answerRequest, createRequest, openRequests, requestsFor } = await import("../src/lib/requests");
   need((await openRequests(db)) === 1, "one sample request");
@@ -495,11 +508,16 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await num(`select r.total_score::float8 n from attempt_result r join event e on e.attempt_id = r.attempt_id where e.event_id = 'csv:start'`)) === api.total, "an imported round scores the same as the round the game sent");
   console.log("ok: CSV import is for own sections, all-or-nothing, adds a file once, and scores like the Event API");
   console.log("ok: requests go from an instructor to staff, with a status and one answer, and stay between them");
+  // a student in two sections of the same game: the score trace follows the section it was opened from
+  const { attemptTrace } = await import("../src/lib/queries");
+  await addTo(uB, anes2, "679990003"); await set({ format: "su", passMark: 70 });
+  const last3 = ((await q(`select a.id from attempt a join attempt_result r on r.attempt_id = a.id join activity ac on ac.id = a.activity_id where a.participant_id = '${s3}' and ac.game_id = 'anest_sim' order by a.completed_at desc limit 1`))[0] as { id: string }).id;
+  const [t1, t2, t0] = [await attemptTrace(last3, anes1), await attemptTrace(last3, anes2), await attemptTrace(last3, ge1)];
+  need(/^[A-F]$/.test(t1!.grade!) && /^[SU]$/.test(t2!.grade!) && t2!.course_id === anes2 && t0!.course_id === anes1, "A–F in section 1, S/U in section 2, and a section of another game is ignored");
+  await withdrawStudent(db, { user: uB, courseId: anes2, studentCode: "679990003" }); await set({ format: "grade", passMark: 60 });
   console.log("ok: staff make sections, instructor accounts and the edit right; rosters are all-or-nothing, own sections only, and withdrawing keeps the rounds");
   console.log("ok: criteria changes need the right and a reason; the history has who, why, before and after; scores follow");
 
-  const pid = async (code: string) => ((await q(`select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = '${code}'`))[0] as { id: string }).id;
-  const [s3, s30] = [await pid("679990003"), await pid("679990030")]; // section 1 and section 2 of Anest
   need((await commentsFor(db, s3, anes1)).length === 1 && (await commentsFor(db, s3, ge1)).length === 0, "a comment belongs to one course");
   need((await addComment(db, { userId: insB, courseId: anes1, participantId: s3, body: "x" })) !== null, "only an instructor of the course can comment");
   need((await addComment(db, { userId: insA, courseId: anes1, participantId: s30, body: "x" })) !== null, "only to a student of that section");

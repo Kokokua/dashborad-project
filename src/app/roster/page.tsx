@@ -30,7 +30,7 @@ async function withdraw(form: FormData) {
   "use server";
   const user = await requireRole("instructor", "admin");
   const courseId = formId(form.get("course"));
-  const error = await withdrawStudent(await getDb(), { user, courseId, participantId: String(form.get("student") ?? "") });
+  const error = await withdrawStudent(await getDb(), { user, courseId, studentCode: String(form.get("student") ?? "") });
   done(courseId, error ? `error=${encodeURIComponent(error)}` : "withdrawn=1");
 }
 
@@ -79,12 +79,12 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
           {students.length === 0 ? <p className="text-sm text-muted">ยังไม่มีนักศึกษา</p> : (
             <ul className="grid">
               {students.map((s) => (
-                <li key={s.participant_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-sm">
+                <li key={s.student_code} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-sm">
                   <span className="min-w-0"><span className="font-medium tabular">{s.student_code}</span> <span className="break-words text-muted">{s.display_name}</span></span>
                   <details className="text-right">
                     <summary className="cursor-pointer text-xs text-bad" aria-label={`ถอน ${s.student_code}`}>ถอน…</summary>
                     <form action={withdraw} className="mt-1">
-                      <input type="hidden" name="course" value={course.id} /><input type="hidden" name="student" value={s.participant_id} />
+                      <input type="hidden" name="course" value={course.id} /><input type="hidden" name="student" value={s.student_code} />
                       <button className="rounded border border-bad px-2 py-1 text-xs font-medium text-bad hover:bg-[#f8e0de]">ยืนยันถอน {s.student_code}</button>
                     </form>
                   </details>
