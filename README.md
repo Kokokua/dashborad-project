@@ -21,7 +21,7 @@
 
 ยังไม่ได้ทำ: ล็อกอินด้วยรหัสผ่านจริง, ฐานข้อมูลออนไลน์ (Supabase) พร้อมสิทธิ์ระดับแถว
 
-**ดูก่อนโดยไม่ต้องติดตั้ง:** วิดีโอ 58 วินาที ไม่มีเสียง มีคำบรรยาย [`docs/demo/course-demo.mp4`](docs/demo/course-demo.mp4)
+**ดูก่อนโดยไม่ต้องติดตั้ง:** วิดีโอ 78 วินาที ไม่มีเสียง มีคำบรรยาย [`docs/demo/course-demo.mp4`](docs/demo/course-demo.mp4)
 
 **เอกสาร:** [proposal (PDF)](docs/proposal/Skill_Dashboard_Proposal_v0.2.1.pdf) · [swim lane](docs/design/swimlane.png) · [สถาปัตยกรรมระบบ](docs/design/architecture.png) · [Event API](docs/event-api-spec.md) · [แนวทางเชื่อมเกม](docs/game-integration-standard.md)
 
@@ -39,11 +39,11 @@ pnpm demo
 
 ## ลองใน 5 นาที
 
-1. **อาจารย์ยืนยัน LO:** เปิด http://localhost:3000/demo-login?user=2&next=/instructor/outcomes แล้วเลือก **GE-DL101 sec 2** จะเห็นร่างจากทีมเกม 3 ข้อ กดยืนยัน 1 ข้อ แล้วลองคัดลอกจาก sec 1
+1. **อาจารย์ยืนยัน LO:** เปิด http://localhost:3000/demo-login?user=2&next=/instructor/outcomes แล้วเลือก **GE-DL101 sec 2** จะเห็นร่างจากทีมเกม 3 ข้อ กดยืนยัน 1 ข้อ แล้วดูว่ากี่คนผ่านและใครยังไม่ผ่าน จากนั้นลองคัดลอกจาก sec 1
 2. **อาจารย์เขียนความเห็น:** เมนู "ภาพรวมรุ่น" เลือก Spot the Scam, sec 2 แล้วกดชื่อ 679990126 เขียนความเห็นแล้วกดส่ง
 3. **นักศึกษาเห็นผล:** เปิด http://localhost:3000/demo-login?user=77 จะเห็นความเห็นและผลตาม LO ที่เพิ่งยืนยัน
 4. **เล่นเกมจริง:** เปิด http://localhost:3001 ใช้รหัส `679990101` ถึง `679990110` PIN `1234` จบแล้วกด "ดูผลของฉันใน dashboard"
-5. **เจ้าหน้าที่ตรวจไฟล์เกมใหม่:** เปิด http://localhost:3000/demo-login?user=1 หัวข้อ "เพิ่มเกมใหม่จาก template" กดใส่ตัวอย่าง แล้วกดตรวจก่อน
+5. **เจ้าหน้าที่ต่อเกมใหม่:** เปิด http://localhost:3000/demo-login?user=1 หัวข้อ "เพิ่มเกมใหม่จาก template" กดใส่ตัวอย่าง กดตรวจก่อน แล้วกดเพิ่มเกม · ออก API key แล้วสร้าง section ที่เมนู "รายวิชาและผู้สอน"
 
 ปุ่ม "เปลี่ยนผู้ใช้" มุมขวาบนใช้สลับบทบาท
 

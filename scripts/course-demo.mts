@@ -60,7 +60,8 @@ try {
   await draft.getByLabel("ชวนลงทุนผลตอบแทนสูง").uncheck();
   await show("3. ถ้าไม่ตรง อาจารย์แก้ข้อความหรือเอาหัวข้อออกได้ แล้วกดยืนยัน", draft);
   await draft.getByRole("button", { name: /^ยืนยัน LO นี้/ }).click();
-  await show("ยืนยันแล้ว ระบบคิดค่าเฉลี่ยของ section จากรอบที่เล่นไปแล้วทันที", page.getByRole("heading", { name: "ยืนยันแล้ว 1 ข้อ" }));
+  await show("ยืนยันแล้ว ระบบบอกทันทีว่ากี่คนผ่าน และใครยังไม่ผ่าน จากรอบที่เล่นไปแล้ว", page.locator("li", { hasText: /ผ่าน \d+ จาก \d+ คน/ }).first());
+  must((await page.getByRole("heading", { name: "ยืนยันแล้ว 1 ข้อ" }).count()) === 1, "one outcome confirmed");
   must((await page.getByRole("heading", { name: "ร่างจากทีมเกม รอตรวจ 2 ข้อ" }).count()) === 1, "one draft fewer");
 
   // 3. copy the work of another section
@@ -90,6 +91,13 @@ try {
   must((await outcome.getByText("ชวนลงทุนผลตอบแทนสูง").count()) === 0, "the topic the instructor removed is not counted");
   await show("7. และเห็นผลตาม learning outcome ที่อาจารย์ยืนยัน กดดูได้ว่ามาจากหัวข้อไหนในเกม", outcome);
   must((await page.getByText("รับมือได้ถูกขั้นตอนเมื่อถูกหลอก").count()) === 0, "a draft is never shown to a student");
+
+  // 6. a game that cannot send results yet, and a new section
+  await login(2, "/instructor?game=spot_the_scam");
+  await page.getByRole("link", { name: "นำเข้าผลจาก CSV" }).click();
+  await show("8. เกมที่ยังส่งผลเองไม่ได้ อาจารย์นำเข้าจากไฟล์ CSV ได้ ใช้เกณฑ์เดียวกัน", page.getByRole("heading", { name: "ไฟล์ผลการเล่น" }));
+  await login(1, "/admin/courses");
+  await show("9. เจ้าหน้าที่เปิด section ใหม่ เลือกเกม และกำหนดผู้สอนได้เอง โดยไม่ต้องแก้โค้ด", page.getByRole("form", { name: "สร้าง section ใหม่" }));
 
   console.log("ok: template proposal, confirm with an edit, copy between sections, comment, and the student's view");
   if (VIDEO) {
