@@ -115,6 +115,24 @@ critForm.set("reason", " ");
 const critNoReason = await post303(critPath, admin, critForm);
 check("criteria cannot be saved without the right or without a reason", critByB.includes("error=") && critByStudent.endsWith("/me") && critNoReason.includes("error=")
   && !(await (await get(critPath, admin)).text()).includes("ส่งฟอร์มตรงโดยไม่มีสิทธิ์"), `${critByB} ${critByStudent} ${critNoReason}`);
+// sections and rosters
+const coursesHtml = (await (await get("/admin/courses", admin)).text()).replaceAll("<!-- -->", "");
+check("staff see all sections and instructors", coursesHtml.includes("section ทั้งหมด 5") && coursesHtml.includes("สร้าง section ใหม่") && coursesHtml.includes("เปิดสิทธิ์"));
+check("instructors and students cannot open the course page", (await get("/admin/courses", insA)).headers.get("location") === "/instructor" && (await get("/admin/courses", stuAnest)).headers.get("location") === "/me");
+const rosterB = (await (await get("/roster", insB)).text()).replaceAll("<!-- -->", ""), rosterStaff = (await (await get("/roster", admin)).text()).replaceAll("<!-- -->", "");
+check("an instructor sees the roster of own sections only, staff see all, nobody sees scores there", rosterB.includes("ANES-MOCK sec 2") && !rosterB.includes("ANES-MOCK sec 1") && rosterStaff.includes("GE-DL101 sec 1")
+  && !rosterStaff.includes("คะแนน") && (await get("/roster", stuAnest)).headers.get("location") === "/me");
+const addForm = formOf(rosterStaff, "เพิ่มเข้า section นี้"); addForm.delete("file"); addForm.set("students", "679990388"); // section 1 of Anest
+const addByB = await post303("/roster", insB, addForm), addByStudent = await post303("/roster", stuAnest, addForm);
+const outForm = formOf(rosterStaff, "ยืนยันถอน 679990003"), outByB = await post303("/roster", insB, outForm);
+const rosterAfter = await (await get("/roster", admin)).text();
+check("a roster cannot be changed by posting the form of another section", addByB.includes("error=") && addByStudent.endsWith("/me") && outByB.includes("error=") && !rosterAfter.includes("679990388") && rosterAfter.includes("679990003"), `${addByB} ${outByB}`);
+addForm.set("students", "679990388\n662119999");
+check("a real-looking student code is refused and nothing is saved", (await post303("/roster", admin, addForm)).includes("error=") && !(await (await get("/roster", admin)).text()).includes("679990388"));
+addForm.set("students", "679990388, นักศึกษาเพิ่มใหม่");
+check("staff add a student, who then finds the section", (await post303("/roster", admin, addForm)).includes("added=1") && (await (await get("/roster", admin)).text()).includes("นักศึกษาเพิ่มใหม่"));
+const courseFormB = formOf(coursesHtml, "สร้าง section</button>"); for (const [k, v] of [["code", "X1"], ["name", "x"], ["section", "1"], ["term", "2/2569"], ["game", "anest_sim"]]) courseFormB.set(k, v);
+check("a section cannot be created by posting the form without being staff", (await post303("/admin/courses", insA, courseFormB)).endsWith("/instructor") && !(await (await get("/admin/courses", admin)).text()).includes("X1 sec 1"));
 const nextEvil = (await get("/demo-login?user=2&next=//evil.example")).headers.get("location") ?? "";
 check("demo-login ignores an off-site next", !nextEvil.includes("evil.example"), nextEvil);
 

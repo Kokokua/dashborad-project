@@ -29,7 +29,7 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
   const games = await criteriaGames(db, user);
   const game = games.find((g) => g.id === sp.game) ?? games[0];
   if (!game) {
-    return <Shell user={user} nav={nav}><Card><p className="text-muted">ยังไม่มีเกมในรายวิชาที่คุณสอน · รอเจ้าหน้าที่ผูกวิชาให้ (ต้นแบบยังไม่มีหน้าผูกวิชา)</p></Card></Shell>;
+    return <Shell user={user} nav={nav}><Card><p className="text-muted">ยังไม่มีเกมในรายวิชาที่คุณสอน · รอเจ้าหน้าที่เพิ่มคุณเป็นผู้สอนของ section</p></Card></Shell>;
   }
   const GAME = game.id;
   const [phases, comps, topics, mapping, history] = await Promise.all([

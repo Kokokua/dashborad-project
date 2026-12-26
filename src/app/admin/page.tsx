@@ -107,7 +107,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <Card className="lg:col-span-3" title="จำนวน event ต่อวัน" sub="รวมทุกเกม (เวลาไทย)">
             <EventsPerDay data={o.perDay} />
           </Card>
-          <Card className="lg:col-span-2" title="ผู้สอนและผู้ดูแลระบบ" sub="แก้ role และรายวิชาได้ในเวอร์ชันถัดไป">
+          <Card className="lg:col-span-2" title="ผู้สอนและผู้ดูแลระบบ" sub="เพิ่มผู้สอน กำหนดรายวิชาและสิทธิ์ได้ที่เมนูรายวิชาและผู้สอน">
             <ul className="grid gap-2 text-sm">
               {o.staff.map((s) => (
                 <li key={s.id} className="rounded-lg border border-line p-2">
@@ -124,7 +124,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </Card>
         </div>
 
-        <Card title={`บัญชีที่ login แล้วแต่ยังไม่ผูกวิชา (${o.unlinked.length})`} sub="ปุ่มผูกวิชา / นำเข้ารายชื่อ CSV อยู่ในแผน F5 F6 F23 หลัง 22 ธ.ค.">
+        <Card title={`บัญชีที่ login แล้วแต่ยังไม่ผูกวิชา (${o.unlinked.length})`} sub="เพิ่มเข้า section ได้ที่เมนูรายชื่อ">
           {o.unlinked.length === 0 ? (
             <p className="text-sm text-muted">ไม่มี</p>
           ) : (

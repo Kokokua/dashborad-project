@@ -46,7 +46,7 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
     ?? courses.find((c) => c.game_id === gameParam) ?? courses[0];
 
   if (!course) {
-    return <Shell user={user} nav={INSTRUCTOR_NAV}><Card><p className="text-muted">ยังไม่มีรายวิชาที่คุณสอน · รอเจ้าหน้าที่ผูกวิชาให้ (ต้นแบบยังไม่มีหน้าผูกวิชา)</p></Card></Shell>;
+    return <Shell user={user} nav={INSTRUCTOR_NAV}><Card><p className="text-muted">ยังไม่มีรายวิชาที่คุณสอน · รอเจ้าหน้าที่เพิ่มคุณเป็นผู้สอนของ section</p></Card></Shell>;
   }
 
   const [o, comps, phases] = await Promise.all([courseOverview(course.id), getCompetencies(course.game_id), getPhases(course.game_id)]);

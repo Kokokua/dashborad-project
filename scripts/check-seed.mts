@@ -439,6 +439,34 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await totals()) !== before, "every completed round is scored again");
   need((await saveC(uA, { [`max_${npo.id}`]: String(npo.max) }, "กลับค่าเดิม")) === null && (await totals()) === before, "an instructor with the right can set it back, and the scores return");
   need((await criteriaHistory(db, "anest_sim")).length === 2, "both changes are kept");
+  // sections, instructor accounts and rosters
+  const { addInstructor, allCourses, saveCourse, setEditRight } = await import("../src/lib/courses");
+  const { addStudents, roster, withdrawStudent } = await import("../src/lib/roster");
+  const mk = (user: typeof staff2, o: Partial<Parameters<typeof saveCourse>[2]> = {}) => db.transaction((tx) => saveCourse(tx, user,
+    { code: "GE-DL101", name: "ความฉลาดรู้ทางดิจิทัล (สมมติ)", section: "9", term: "2/2569", gameId: "spot_the_scam", instructorIds: [insB], ...o }));
+  const nCourses = (await allCourses(db)).length;
+  need((await mk(uA)) !== null, "an instructor cannot create a section");
+  need((await mk(staff2, { section: "1" })) !== null && (await mk(staff2, { term: "2569" })) !== null && (await mk(staff2, { gameId: "csi" })) !== null
+    && (await mk(staff2, { instructorIds: [insB, 999999] })) !== null && (await mk(staff2, { id: -1 })) !== null, "same section twice, bad term, game without criteria, unknown instructor, broken id");
+  need((await allCourses(db)).length === nCourses, "refused sections leave nothing behind");
+  need((await mk(staff2)) === null, "staff create a section");
+  const sec9 = await courseId("GE-DL101", "9");
+  need((await mk(staff2, { id: sec9, gameId: "anest_sim" })) === null && (await mk(staff2, { id: sec9 })) === null, "the game can change while no outcome is confirmed");
+  need((await mk(staff2, { id: anes1, code: "ANES-MOCK", section: "1", gameId: "spot_the_scam", instructorIds: [insA] })) !== null, "not after outcomes are confirmed");
+  need((await addInstructor(db, uA, { name: "x", email: "x@mock.cmu.ac.th" })) !== null && (await addInstructor(db, staff2, { name: "x", email: "x@cmu.ac.th" })) !== null
+    && (await addInstructor(db, staff2, { name: "อาจารย์ ค.", email: "instructor.c@mock.cmu.ac.th" })) === null && (await addInstructor(db, staff2, { name: "ซ้ำ", email: "Instructor.C@mock.cmu.ac.th" })) !== null, "only staff add instructors, mock e-mails only, once");
+  need((await setEditRight(db, uB, { instructorId: insB, on: true })) !== null && (await setEditRight(db, staff2, { instructorId: await num("select min(id) n from app_user where role = 'student'"), on: true })) !== null, "the edit right is given by staff to instructors only");
+  need((await setEditRight(db, staff2, { instructorId: insB, on: true })) === null && (await userRow("instructor.b@mock.cmu.ac.th")).can_edit_framework && (await setEditRight(db, staff2, { instructorId: insB, on: false })) === null, "give and take the right");
+  const addTo = (user: typeof staff2, course: number, text: string) => db.transaction((tx) => addStudents(tx, { user, courseId: course, text }));
+  need("error" in (await addTo(uA, sec9, "679990301")), "only the instructors of the section");
+  need("error" in (await addTo(uB, sec9, "679990301\n662119999")) && (await roster(db, sec9)).length === 0 && (await num("select count(*) n from app_user where student_code = '679990301'")) === 0, "one wrong line: nothing is saved");
+  const r1 = await addTo(uB, sec9, "student_code,name\n679990301,นักศึกษาใหม่\n679990003"), r2 = await addTo(staff2, sec9, "679990301\n679990302");
+  need(!("error" in r1) && r1.added === 2 && !("error" in r2) && r2.added === 1 && r2.already === 1, "instructor and staff add students; the ones already there are counted apart");
+  const s3In = (await roster(db, sec9)).find((s) => s.student_code === "679990003")!;
+  const played3 = () => num(`select count(*) n from attempt where participant_id = '${s3In.participant_id}'`), had = await played3();
+  need((await withdrawStudent(db, { user: uA, courseId: sec9, participantId: s3In.participant_id })) !== null && (await withdrawStudent(db, { user: uB, courseId: sec9, participantId: "x" })) !== null, "withdraw: own section, existing student");
+  need((await withdrawStudent(db, { user: uB, courseId: sec9, participantId: s3In.participant_id })) === null && (await roster(db, sec9)).length === 2 && had > 0 && (await played3()) === had, "withdrawing keeps the rounds");
+  console.log("ok: staff make sections, instructor accounts and the edit right; rosters are all-or-nothing, own sections only, and withdrawing keeps the rounds");
   console.log("ok: criteria changes need the right and a reason; the history has who, why, before and after; scores follow");
 
   const pid = async (code: string) => ((await q(`select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = '${code}'`))[0] as { id: string }).id;
