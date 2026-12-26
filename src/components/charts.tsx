@@ -6,7 +6,6 @@ import {
   PolarRadiusAxis, Radar, RadarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import type { BaseTickContentProps } from "recharts/types/util/types";
-import { starsFor } from "@/lib/scoring";
 
 const C = { accent: "#0d6f66", cohort: "#9a6b1f", grid: "#d9e2e3", muted: "#5a6b72", good: "#2f7d32", warn: "#b26a00", bad: "#b3261e" };
 const tick = { fill: C.muted, fontSize: 12 };
@@ -152,9 +151,9 @@ const chip = (on: boolean) =>
  * Student spider chart you can click (D-33, R-34): a skill or phase on the chart, or the buttons under it
  * (the keyboard way), filters the list of game topics behind the scores.
  */
-export function SkillExplorer({ skills, phases, skillTopics, topics, showCohort, note, stars, initialSkill }: {
+export function SkillExplorer({ skills, phases, skillTopics, topics, showCohort, note, initialSkill }: {
   skills: (RadarAxis & { id: number })[]; phases: (RadarAxis & { id: number })[]; skillTopics: Record<number, number[]>;
-  topics: ExplorerTopic[]; showCohort: boolean; note?: string; stars: boolean; initialSkill?: number;
+  topics: ExplorerTopic[]; showCohort: boolean; note?: string; initialSkill?: number;
 }) {
   const [view, setView] = useState<"skills" | "phases">("skills");
   const [skill, setSkill] = useState<number | null>(initialSkill ?? null);
@@ -198,15 +197,12 @@ export function SkillExplorer({ skills, phases, skillTopics, topics, showCohort,
         <p className="text-xs text-muted" aria-live="polite">หัวข้อในเกม {shown.length} รายการ เรียงจากคะแนนต่ำไปสูง</p>
         <ul className="grid max-h-72 gap-1 overflow-y-auto pr-1 text-sm print:max-h-none print:overflow-visible">
           {shown.map((t) => {
-            const n = starsFor(t.score);
             return (
               <li key={t.id} className="flex justify-between gap-3 border-b border-line/70 py-1">
                 <span className="min-w-0 break-words">{t.label}</span>
                 {t.score == null ? <span className="shrink-0 text-muted">ยังไม่มีข้อมูล</span> : <span className="shrink-0 text-muted tabular">
                   {t.raw == null ? "ไม่ได้เล่น" : `${t.metric === "move" ? "ย้าย" : "ผิด"} ${t.raw} ครั้ง`} ·{" "}
-                  {stars && n != null
-                    ? <span role="img" aria-label={`${n} จาก 3 ดาว`} className="text-star">{"★".repeat(n)}{"☆".repeat(3 - n)}</span>
-                    : <span className="font-medium text-ink">{round(t.score)}</span>}
+                  <span className="font-medium text-ink">{round(t.score)}</span>
                 </span>}
               </li>
             );

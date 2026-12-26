@@ -41,12 +41,9 @@ export function weightedMean(items: { score: number | null; weight: number }[]):
   return w === 0 ? null : sum / w;
 }
 
-/** Stars on the mock game's student page (D-32, R-33): ≥ 80 = 3, ≥ 60 = 2, ≥ 40 = 1, lower = 0; null = not played.
- *  Uses the rounded score, so a score shown as "80" always gets 3 stars. */
-export function starsFor(score: number | null | undefined): number | null {
-  if (score == null) return null;
-  const s = Math.round(score);
-  return s >= 80 ? 3 : s >= 60 ? 2 : s >= 40 ? 1 : 0;
+/** Score of a learning outcome in one round: the average of its topics. Null when none of them is scored. */
+export function outcomeScore(topicIds: number[], scores: Map<number, number | null>): number | null {
+  return weightedMean(topicIds.map((id) => ({ score: scores.get(id) ?? null, weight: 1 })));
 }
 
 export function gradeFor(score: number, scale: GradeStep[]): string {

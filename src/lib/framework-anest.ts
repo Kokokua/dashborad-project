@@ -149,6 +149,14 @@ export const TOPIC_COMPETENCY: Record<string, string[]> = {
   postop_care: ["recovery", "pharmacology"],
 };
 
+/** SAMPLE learning outcomes, written by the project team to demonstrate the mapping. Not from a real course. */
+export const SUGGESTED_OUTCOMES = [
+  { name: "(ตัวอย่าง) ประเมินผู้ป่วยก่อนให้ยาระงับความรู้สึกได้", topics: ["history_taking", "physical_exam", "pre_summary", "npo"] },
+  { name: "(ตัวอย่าง) เตรียมความพร้อมและคำนึงถึงความปลอดภัยของผู้ป่วยก่อนผ่าตัดได้", topics: ["consent", "who_checklist", "monitor_preop"] },
+  { name: "(ตัวอย่าง) เลือกอุปกรณ์และยาสำหรับการระงับความรู้สึกได้", topics: ["intubation", "induction", "volatile", "reversal"] },
+  { name: "(ตัวอย่าง) วินิจฉัยและจัดการเหตุการณ์ระหว่างผ่าตัดได้", topics: ["event1", "event2", "event3"] },
+];
+
 export const GRADE_SCALE = [
   { grade: "A", min: 80 },
   { grade: "B", min: 70 },

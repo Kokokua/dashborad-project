@@ -4,7 +4,7 @@
 //   [--shots docs/demo/shots] [--video docs/demo] [--slow 600] [--headed] [--dashboard http://localhost:3000] [--offline]
 // --offline (R-35): plays with "จำลองเน็ตหลุด" on, checks all 8 events wait in the queue, switches it off, checks they are
 // accepted, sends the same 8 again after a reload (a lost reply) and checks the dashboard still shows exactly one round.
-// With --video it also opens the dashboard as the player (results, stars, trace), saves docs/demo/spot-the-scam-demo.mp4
+// With --video it also opens the dashboard as the player (results, trace), saves docs/demo/spot-the-scam-demo.mp4
 // and writes docs/demo/narration.md: what is on screen at each second, for the voice-over (R-36).
 // Video = Chromium screencast frames joined by the system ffmpeg (on PATH), so no Playwright ffmpeg download; mp4 plays in PowerPoint.
 import { execFileSync } from "node:child_process";
@@ -188,9 +188,6 @@ if (VIDEO && ok) {
   await page.locator(".recharts-polar-angle-axis text", { hasText: "ตรวจจับ" }).first().click();
   await page.getByText(/หัวข้อในเกม \d+ รายการ/).scrollIntoViewIfNeeded(); // the list sits below the chart
   await cue("กดทักษะบนกราฟใยแมงมุม", "กดที่ทักษะบนกราฟ จะเห็นว่าทักษะนี้มาจากหัวข้อไหนในเกม เรียงจากหัวข้อที่ได้คะแนนน้อยไปมาก", 1.5);
-  await page.getByRole("link", { name: "ดาว", exact: true }).click();
-  await page.getByText("80 ขึ้นไป").first().waitFor();
-  await cue("แสดงผลแบบดาว", "สลับดูเป็นดาวได้ สามดาวคือ 80 คะแนนขึ้นไป อยากถามอาจารย์ว่าแบบดาวหรือแบบตัวเลขอ่านง่ายกว่า", 2);
   await page.mouse.wheel(0, -2000);
   await page.getByRole("link", { name: /ดูที่มาของคะแนนรอบนี้/ }).click(); // P-26: from the latest-round card
   await page.getByText(/ที่มาของคะแนน รอบที่ \d+ จาก \d+/).waitFor();

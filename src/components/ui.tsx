@@ -2,7 +2,6 @@ import Link from "next/link";
 import { logout } from "@/app/actions";
 import type { User } from "@/lib/auth";
 import { NavLinks } from "./nav-links";
-import { starsFor } from "@/lib/scoring";
 
 export const fmt = (n: number | null | undefined, digits = 0) =>
   n == null || Number.isNaN(n) ? "–" : n.toFixed(digits);
@@ -59,12 +58,6 @@ export function ScoreBar({ score }: { score: number | null }) {
       <span className={`w-9 text-right text-sm font-medium tabular ${b.text}`}>{fmt(score)}</span>
     </div>
   );
-}
-
-export function Stars({ score }: { score: number | null | undefined }) {
-  const n = starsFor(score);
-  if (n == null) return <span className="text-muted">–</span>;
-  return <span role="img" aria-label={`${n} จาก 3 ดาว`} className="whitespace-nowrap text-star">{"★".repeat(n)}{"☆".repeat(3 - n)}</span>;
 }
 
 export function MockBadge() {

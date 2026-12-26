@@ -21,7 +21,7 @@ export function ImportGame({ example, scamExample }: { example: string; scamExam
           </p>
           <p>
             {r.summary.phases} ช่วงในเกม · {r.summary.topics} หัวข้อ ({r.summary.leaves} หัวข้อย่อยที่มีเกณฑ์) · {r.summary.skills} ทักษะ ·
-            ผูกหัวข้อเข้าทักษะ {r.summary.links} คู่
+            ผูกหัวข้อเข้าทักษะ {r.summary.links} คู่ · เสนอ learning outcome {r.summary.outcomes} ข้อ
           </p>
           <p className="text-xs">
             {r.dryRun ? "ถ้าถูกต้องแล้ว กด \"เพิ่มเกม\" เพื่อบันทึกจริง"

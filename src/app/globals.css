@@ -14,7 +14,6 @@
   --good: #256b29;
   --warn: #8a5200;
   --bad: #b3261e;
-  --star: #8f6700; /* 5.5:1 on white */
   /* framework editor column groups: tint = cell background, edge = swatch / header rule */
   --grp-range: #e7eefa;
   --grp-range-edge: #3b64a8;
@@ -39,7 +38,6 @@
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
-  --color-star: var(--star);
   --color-grp-range: var(--grp-range);
   --color-grp-range-edge: var(--grp-range-edge);
   --color-grp-weight: var(--grp-weight);

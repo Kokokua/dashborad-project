@@ -49,5 +49,10 @@
     "web_url": ["protect"],
     "web_redflag": ["detect", "protect"],
     "respond_order": ["respond"]
-  }
+  },
+  "suggested_outcomes": [
+    { "name": "(ตัวอย่าง) แยกแยะข้อความและเว็บไซต์หลอกลวงได้", "topics": ["sms_bank", "sms_parcel", "sms_invest", "web_redflag"] },
+    { "name": "(ตัวอย่าง) ปกป้องข้อมูลส่วนตัวเมื่อใช้บริการออนไลน์ได้", "topics": ["sms_bank", "web_url"] },
+    { "name": "(ตัวอย่าง) รับมือได้ถูกขั้นตอนเมื่อถูกหลอก", "topics": ["respond_order"] }
+  ]
 }

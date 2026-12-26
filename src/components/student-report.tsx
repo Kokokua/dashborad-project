@@ -1,24 +1,23 @@
 import Link from "next/link";
 import { SkillExplorer, TrendChart } from "./charts";
-import { Card, GradeBadge, ScoreBar, Stars, Stat, band, fmt, fmtDate } from "./ui";
+import { Card, GradeBadge, ScoreBar, Stat, band, fmt, fmtDate } from "./ui";
 import {
   MIN_COHORT, cohortVisible, getCompetencies, getMapping, getPhases, phaseScores, studentReport, type TopicScore,
 } from "@/lib/queries";
-import { practiceSkills } from "@/lib/scoring";
-
-// D-32: the stars/numbers toggle is only for the mock game; Anest Sim stays numeric.
-const STAR_GAMES = new Set(["spot_the_scam"]);
+import { getDb } from "@/lib/db";
+import { confirmedOutcomes } from "@/lib/outcomes";
+import { outcomeScore, practiceSkills } from "@/lib/scoring";
 
 /** Tabs for a student enrolled in several games/courses (D-48, P-38); nothing when there is only one. */
-export function CourseSwitcher({ courses, current, path, view }: {
-  courses: { course_id: number; game_name: string; code: string; section: string }[]; current: number; path: string; view?: string;
+export function CourseSwitcher({ courses, current, path }: {
+  courses: { course_id: number; game_name: string; code: string; section: string }[]; current: number; path: string;
 }) {
   if (courses.length < 2) return null;
   return (
     <nav aria-label="เลือกเกม/รายวิชา" className="no-print mb-4 flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted">เกม/รายวิชา:</span>
       {courses.map((c) => (
-        <Link key={c.course_id} href={`${path}?course=${c.course_id}${view === "stars" ? "&view=stars" : ""}`} aria-current={c.course_id === current ? "page" : undefined}
+        <Link key={c.course_id} href={`${path}?course=${c.course_id}`} aria-current={c.course_id === current ? "page" : undefined}
           className={`rounded-lg border px-3 py-1.5 ${c.course_id === current ? "border-accent bg-accent text-white" : "border-line bg-surface text-muted hover:border-accent hover:text-accent"}`}>
           {c.game_name} <span className="opacity-80">· {c.code} sec {c.section}</span>
         </Link>
@@ -27,18 +26,14 @@ export function CourseSwitcher({ courses, current, path, view }: {
   );
 }
 
-/** Shared by the student's own page and the instructor's per-student page. `path` is the page itself, for the view toggle. */
-export async function StudentReport({ participantId, courseId, viewer, path, view = "numbers" }: {
-  participantId: string; courseId?: number; viewer: "student" | "instructor"; path: string; view?: "numbers" | "stars";
+/** Shared by the student's own page and the instructor's per-student page. */
+export async function StudentReport({ participantId, courseId, viewer }: {
+  participantId: string; courseId?: number; viewer: "student" | "instructor";
 }) {
   const r = await studentReport(participantId, courseId);
   if (!r) return <Card><p className="text-muted">ไม่พบข้อมูลการลงทะเบียนรายวิชา</p></Card>;
-  const starGame = STAR_GAMES.has(r.course.game_id);
-  const stars = starGame && view === "stars";
-  // stars view: every score shown as text or a bar becomes stars; raw counts and the charts stay numeric
-  const val = (s: number | null | undefined) => (stars ? <Stars score={s} /> : fmt(s));
-  const bar = (s: number | null) => (stars ? <Stars score={s} /> : <ScoreBar score={s} />);
-  const [comps, phases, mapping] = await Promise.all([getCompetencies(r.course.game_id), getPhases(r.course.game_id), getMapping(r.course.game_id)]);
+  const [comps, phases, mapping, outcomes] = await Promise.all([
+    getCompetencies(r.course.game_id), getPhases(r.course.game_id), getMapping(r.course.game_id), confirmedOutcomes(await getDb(), r.course.course_id)]);
 
   if (!r.latest) {
     return (
@@ -74,6 +69,7 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
   const strongest = ranked.at(-1);
 
   const topicById = new Map(r.topics.map((t) => [t.topic_id, t]));
+  const topicScoreById = new Map(r.topics.map((t) => [t.topic_id, t.score]));
   const leavesOf = (id: number): TopicScore[] => {
     const kids = r.topics.filter((t) => t.parent_id === id);
     return kids.length ? kids.flatMap((k) => leavesOf(k.topic_id)) : [topicById.get(id)!];
@@ -92,34 +88,20 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
 
   return (
     <div className="grid gap-4">
-      {starGame && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="no-print text-muted" id="view-label">แสดงผลแบบ</span>
-          <nav aria-labelledby="view-label" className="no-print inline-flex rounded-lg border border-line p-0.5">
-            {(["numbers", "stars"] as const).map((v) => (
-              <Link key={v} href={`${path}?course=${r.course.course_id}&view=${v}`} aria-current={view === v ? "page" : undefined} scroll={false}
-                className={`rounded-md px-3 py-1 ${view === v ? "bg-accent text-white" : "text-muted hover:text-accent"}`}>
-                {v === "numbers" ? "ตัวเลข" : "ดาว"}
-              </Link>
-            ))}
-          </nav>
-          {stars && <span className="text-xs text-muted"><span aria-hidden="true">★★★ 80 ขึ้นไป · ★★ 60–79 · ★ 40–59 · ☆☆☆ ต่ำกว่า 40</span><span className="sr-only">3 ดาวคือ 80 ขึ้นไป 2 ดาวคือ 60 ถึง 79 1 ดาวคือ 40 ถึง 59 ไม่มีดาวคือต่ำกว่า 40</span> · กราฟยังแสดงเป็นตัวเลข</span>}
-        </div>
-      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="คะแนนรอบล่าสุด" value={val(r.latest.total)} hint={<>
+        <Stat label="คะแนนรอบล่าสุด" value={fmt(r.latest.total)} hint={<>
           {delta == null ? `เล่นเมื่อ ${fmtDate(r.latest.completed_at)}`
             : <span className={delta >= 0 ? "text-good" : "text-bad"}>{delta >= 0 ? "▲" : "▼"} {Math.abs(delta)} จากรอบก่อน</span>}
           <Link href={`/attempts/${r.latest.attempt_id}`} className="no-print mt-1 block font-medium text-accent hover:underline">
             ดูที่มาของคะแนนรอบนี้ →
           </Link>
         </>}><GradeBadge grade={r.latest.grade} /></Stat>
-        <Stat label="คะแนนดีที่สุด" value={val(r.best?.total)} hint={`รอบที่ ${r.best?.no} จาก ${r.attempts.length} รอบที่เล่นจบ`}>
+        <Stat label="คะแนนดีที่สุด" value={fmt(r.best?.total)} hint={`รอบที่ ${r.best?.no} จาก ${r.attempts.length} รอบที่เล่นจบ`}>
           <GradeBadge grade={r.best?.grade} />
         </Stat>
         <Stat label="ถึงเป้าหมายแล้ว" value={`${metTargets}/${comps.length}`} hint="ทักษะที่คะแนนรอบล่าสุดถึงเป้าของทักษะนั้น" />
         <Stat label="ทักษะที่ดีที่สุด" value={<span className="text-lg">{strongest?.name ?? "–"}</span>}
-          hint={strongest ? (stars ? <Stars score={strongest.score} /> : `${fmt(strongest.score)} คะแนน`) : undefined} />
+          hint={strongest ? `${fmt(strongest.score)} คะแนน` : undefined} />
       </div>
 
       {reported < leafTopics.length && (
@@ -131,7 +113,7 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
       <div className="grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3" title="แผนภาพทักษะ (spider chart)"
           sub={showCohort ? `รอบล่าสุดเทียบค่าเฉลี่ยรุ่น (sec ${r.course.section}, ${r.cohort.n} คนที่เล่นแล้ว)` : "รอบล่าสุด"}>
-          <SkillExplorer skills={skills} phases={phaseAxes} showCohort={showCohort} stars={stars}
+          <SkillExplorer skills={skills} phases={phaseAxes} showCohort={showCohort}
             initialSkill={(weakest.length ? weakest : ranked).find((c) => skillTopics[c.id].length > 0)?.id} skillTopics={skillTopics}
             topics={r.topics.filter((t) => t.metric != null).map((t) => ({ id: t.topic_id, label: label(t), phaseId: t.phase_id, score: t.score, raw: t.raw, metric: t.metric }))}
             note={!cohortOk ? `ค่าเฉลี่ยรุ่นจะแสดงเมื่อมีผู้เล่นอย่างน้อย ${MIN_COHORT} คน` : undefined} />
@@ -151,7 +133,7 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
                 <li key={c.id} className={`rounded-lg p-3 ${b.bg}`}>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-semibold">{c.name}</span>
-                    <span className={`text-lg font-semibold tabular ${b.text}`}>{val(c.score)}</span>
+                    <span className={`text-lg font-semibold tabular ${b.text}`}>{fmt(c.score)}</span>
                   </div>
                   <p className="text-xs text-muted">{c.description}</p>
                   {items.length > 0 && (
@@ -160,7 +142,7 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
                         <li key={t.topic_id} className="flex justify-between gap-2">
                           <span className="min-w-0 break-words" title={label(t)}>{label(t)}</span>
                           <span className="shrink-0 text-muted tabular">
-                            {t.raw == null ? did(t) : `${did(t)} ครั้ง`} · {val(t.score)}
+                            {t.raw == null ? did(t) : `${did(t)} ครั้ง`} · {fmt(t.score)}
                           </span>
                         </li>
                       ))}
@@ -172,6 +154,35 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
           </ol>}
         </Card>
       </div>
+
+      {outcomes.length > 0 && (
+        <Card title="ผลตาม Learning outcome (LO) ของรายวิชา" sub="สิ่งที่ต้องทำได้หลังเรียน ตามที่อาจารย์ยืนยัน · คะแนนรอบล่าสุด เฉลี่ยจากหัวข้อในเกมที่ตรงกัน">
+          <ul className="grid gap-2">
+            {outcomes.map((o) => (
+              <li key={o.id}>
+                <details>
+                  <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_9rem] items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-bg">
+                    <span className="min-w-0 break-words font-medium">{o.name}</span><ScoreBar score={outcomeScore(o.topic_ids, topicScoreById)} />
+                  </summary>
+                  <ul className="mb-2 ml-4 grid gap-0.5 border-l border-line pl-3">
+                    {o.topic_ids.map((id) => (
+                      <li key={id} className="grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-2 text-xs text-muted">
+                        <span className="min-w-0 break-words">{topicById.get(id)?.name}</span><ScoreBar score={topicScoreById.get(id) ?? null} />
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {outcomes.length === 0 && viewer === "instructor" && (
+        <p className="rounded-lg border border-line bg-surface p-3 text-sm text-muted">
+          section นี้ยังไม่ได้ยืนยัน learning outcome นักศึกษาจึงยังไม่เห็นผลตาม LO ·{" "}
+          <Link href={`/instructor/outcomes?course=${r.course.course_id}`} className="font-medium text-accent hover:underline">ตรวจร่างจากทีมเกม</Link>
+        </p>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3" title="แนวโน้มคะแนนรวม" sub="ทุกรอบที่เล่นจบ เส้นประคือเกณฑ์ระดับ A (80) และ C (60) · A–F คือระดับผลการเล่นในเกม ไม่ใช่เกรดวิชา">
@@ -188,7 +199,7 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
                   <tr key={a.attempt_id} className="border-t border-line">
                     <td className="py-1.5">{a.no}</td>
                     <td>{fmtDate(a.completed_at)}</td>
-                    <td className="text-right tabular">{val(a.total)}</td>
+                    <td className="text-right tabular">{fmt(a.total)}</td>
                     <td className="text-right"><GradeBadge grade={a.grade} /></td>
                     <td className="no-print text-right"><Link href={`/attempts/${a.attempt_id}`} className="text-xs text-accent hover:underline" aria-label={`ที่มาของคะแนนรอบ ${a.no}`}>ที่มา</Link></td>
                   </tr>
@@ -210,7 +221,7 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
                 <details>
                   <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_9rem_6.5rem] items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-bg">
                     <span className="min-w-0 break-words"><span className="font-medium">{c.name}</span> <span className="text-xs text-muted">{c.name_en}</span></span>
-                    {stars ? <span className="text-lg">{bar(score)}</span> : bar(score)}
+                    <ScoreBar score={score} />
                     <span className={`text-right text-xs tabular ${gap != null && gap > 0 ? "text-bad" : "text-good"}`}>
                       {gap == null ? "–" : gap > 0 ? `ขาดอีก ${fmt(gap)} (เป้า ${fmt(c.target)})` : `ถึงเป้า ${fmt(c.target)}`}
                     </span>
@@ -218,7 +229,7 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
                   <ul className="mb-2 ml-4 grid gap-0.5 border-l border-line pl-3">
                     {items.map((t) => (
                       <li key={t.topic_id} className="grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-2 text-xs text-muted">
-                        <span className="min-w-0 break-words" title={label(t)}>{label(t)} · {did(t)}</span>{bar(t.score)}
+                        <span className="min-w-0 break-words" title={label(t)}>{label(t)} · {did(t)}</span><ScoreBar score={t.score} />
                       </li>
                     ))}
                   </ul>
@@ -246,11 +257,11 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
                   return (
                     <tr key={a.attempt_id}>
                       <td className="whitespace-nowrap px-2 py-1">รอบ {a.no} <span className="text-xs text-muted">· {fmtDate(a.completed_at)}</span></td>
-                      <td className="px-1 text-center"><span className="inline-flex items-center gap-1 tabular">{val(a.total)}<GradeBadge grade={a.grade} /></span></td>
+                      <td className="px-1 text-center"><span className="inline-flex items-center gap-1 tabular">{fmt(a.total)}<GradeBadge grade={a.grade} /></span></td>
                       {comps.map((c) => {
                         const v = byComp.get(c.id);
                         const b = band(v);
-                        return <td key={c.id} className={`rounded px-1 py-1 text-center tabular ${b.bg} ${b.text}`}>{val(v)}</td>;
+                        return <td key={c.id} className={`rounded px-1 py-1 text-center tabular ${b.bg} ${b.text}`}>{fmt(v)}</td>;
                       })}
                     </tr>
                   );
@@ -266,7 +277,7 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
           {phases.map((p) => (
             <div key={p.id} className="min-w-0">
               <h3 className="mb-1 flex items-baseline justify-between text-sm font-semibold">
-                <span>{p.name}</span><span className={`tabular ${band(myPhase.get(p.id)).text}`}>{val(myPhase.get(p.id))}</span>
+                <span>{p.name}</span><span className={`tabular ${band(myPhase.get(p.id)).text}`}>{fmt(myPhase.get(p.id))}</span>
               </h3>
               <ul className="grid gap-1">
                 {r.topics.filter((t) => t.phase_id === p.id && t.parent_id == null).map((t) => {
@@ -276,19 +287,19 @@ export async function StudentReport({ participantId, courseId, viewer, path, vie
                       {kids.length ? (
                         <details>
                           <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_9rem] items-center gap-2 text-sm">
-                            <span className="min-w-0 break-words" title={t.name}>{t.name}</span>{bar(t.score)}
+                            <span className="min-w-0 break-words" title={t.name}>{t.name}</span><ScoreBar score={t.score} />
                           </summary>
                           <ul className="mb-1 ml-4 grid gap-0.5 border-l border-line pl-3">
                             {kids.map((k) => (
                               <li key={k.topic_id} className="grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-2 text-xs text-muted">
-                                <span className="min-w-0 break-words" title={k.name}>{k.name} · {did(k)}</span>{bar(k.score)}
+                                <span className="min-w-0 break-words" title={k.name}>{k.name} · {did(k)}</span><ScoreBar score={k.score} />
                               </li>
                             ))}
                           </ul>
                         </details>
                       ) : (
                         <div className="grid grid-cols-[minmax(0,1fr)_9rem] items-center gap-2 text-sm">
-                          <span className="min-w-0 break-words" title={t.name}>{t.name}</span>{bar(t.score)}
+                          <span className="min-w-0 break-words" title={t.name}>{t.name}</span><ScoreBar score={t.score} />
                         </div>
                       )}
                     </li>

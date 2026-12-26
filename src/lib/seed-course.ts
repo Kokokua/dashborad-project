@@ -1,0 +1,26 @@
+// MOCK data for the course demo: some drafts already confirmed and two comments, so every page has something to show.
+// Goes through the same functions as the web pages. Section 2 and the trial section stay empty to demonstrate confirm and copy.
+import type { PGlite } from "@electric-sql/pglite";
+import { addComment } from "./comments";
+import { draftOutcomes, saveOutcome } from "./outcomes";
+
+type Q = Pick<PGlite, "query">;
+
+export async function seedCourse(db: Q) {
+  const one = async <T>(sql: string, params: unknown[]) => (await db.query<T>(sql, params)).rows[0];
+  const userId = (await one<{ id: number }>("select id from app_user where cmu_account = $1", ["instructor.a@mock.cmu.ac.th"])).id;
+  const must = (error: string | null) => { if (error) throw new Error(`course seed: ${error}`); };
+
+  for (const [gameId, student, body] of [
+    ["anest_sim", "679990003", "รอบล่าสุดดีขึ้นแล้ว ลองทบทวน WHO checklist แล้วเล่นอีกรอบก่อนเรียนครั้งหน้า"],
+    ["spot_the_scam", "679990111", "ลองดูชื่อเว็บไซต์ให้ครบทุกตัวก่อนกดลิงก์ แล้วเล่นด่าน 2 อีกครั้ง"],
+  ]) {
+    const courseId = (await one<{ id: number }>("select id from course where game_id = $1 and section = '1'", [gameId])).id;
+    for (const d of (await draftOutcomes(db, courseId)).slice(0, 2)) {
+      must(await saveOutcome(db, { userId, courseId, name: d.name, topicIds: d.topic_ids, draftId: d.id }));
+    }
+    const participantId = (await one<{ id: string }>(
+      "select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = $1", [student])).id;
+    must(await addComment(db, { userId, courseId, participantId, body }));
+  }
+}

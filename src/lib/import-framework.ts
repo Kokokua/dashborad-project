@@ -37,13 +37,18 @@ export const FrameworkTemplate = z.object({
   })).min(1),
   /** topic code -> codes from `competencies` */
   mapping: z.record(z.string(), z.array(z.string()).min(1)),
+  /** learning outcomes proposed by the game team: drafts that an instructor confirms per course */
+  suggested_outcomes: z.array(z.object({
+    name: z.string().trim().min(1).max(300),
+    topics: z.array(z.string()).min(1),
+  })).max(30).default([]),
   grade_scale: z.array(z.object({ grade: z.string().min(1), min: z.number() })).default([
     { grade: "A", min: 80 }, { grade: "B", min: 70 }, { grade: "C", min: 60 }, { grade: "D", min: 50 }, { grade: "F", min: 0 },
   ]),
 });
 export type FrameworkTemplateT = z.input<typeof FrameworkTemplate>;
 
-export type ImportSummary = { phases: number; topics: number; leaves: number; skills: number; links: number };
+export type ImportSummary = { phases: number; topics: number; leaves: number; skills: number; links: number; outcomes: number };
 export type ImportResult = { ok: true; gameId: string; topics: number; summary: ImportSummary; dryRun: boolean } | { ok: false; errors: string[] };
 
 /** Validates first and writes nothing unless the whole template is valid. Run inside a transaction.
@@ -70,13 +75,18 @@ export async function importFramework(db: Q, input: unknown, opts: { dryRun?: bo
     if (!codes.includes(topic)) errors.push(`mapping อ้างถึงหัวข้อที่ไม่มี: ${topic}`);
     for (const c of list) if (!compCodes.includes(c)) errors.push(`mapping อ้างถึงทักษะที่ไม่ได้ประกาศใน competencies: ${c}`);
   }
+  const topLevel = new Set(t.phases.flatMap((p) => p.topics.map((x) => x.code)));
+  for (const [i, o] of t.suggested_outcomes.entries()) {
+    const bad = o.topics.filter((c) => !topLevel.has(c));
+    if (bad.length) errors.push(`suggested_outcomes.${i}: ใช้ได้เฉพาะหัวข้อระดับบนสุดของเกมนี้ ไม่ใช่ ${bad.join(", ")}`);
+  }
   const existing = (await db.query<{ n: number }>("select count(*)::int as n from topic where game_id = $1", [t.game.id])).rows[0].n;
   if (existing > 0) errors.push(`เกม ${t.game.id} มีเกณฑ์อยู่แล้ว (แก้ไขที่หน้าเกณฑ์แทน)`);
   const takenActs = (await db.query<{ code: string }>("select code from activity where code = any($1::text[])", [t.activities.map((a) => a.code)])).rows;
   if (takenActs.length) errors.push(`activity ซ้ำกับที่มีอยู่: ${takenActs.map((a) => a.code).join(", ")}`);
   if (errors.length) return { ok: false, errors };
   const summary = { phases: t.phases.length, topics: codes.length, leaves, skills: t.competencies.length,
-    links: Object.values(t.mapping).reduce((a, l) => a + l.length, 0) };
+    links: Object.values(t.mapping).reduce((a, l) => a + l.length, 0), outcomes: t.suggested_outcomes.length };
   if (opts.dryRun) return { ok: true, gameId: t.game.id, topics: codes.length, summary, dryRun: true };
 
   // A placeholder row may already exist (e.g. "ยังไม่เชื่อมต่อ" games); keep its status and key.
@@ -114,6 +124,10 @@ export async function importFramework(db: Q, input: unknown, opts: { dryRun?: bo
       await db.query("insert into topic_competency (topic_id, competency_id) values ($1, $2)", [ids.get(topic), comps.get(c)]);
     }
   }
+  for (const [i, o] of t.suggested_outcomes.entries()) {
+    const r = await db.query<{ id: number }>("insert into learning_outcome (game_id, name, sort) values ($1, $2, $3) returning id", [t.game.id, o.name, i]);
+    await db.query("insert into outcome_topic (outcome_id, topic_id) select $1, unnest($2::int[])", [r.rows[0].id, [...new Set(o.topics)].map((c) => ids.get(c))]);
+  }
   for (const g of t.grade_scale) {
     await db.query("insert into grade_scale (game_id, grade, min_score) values ($1, $2, $3)", [t.game.id, g.grade, g.min]);
   }
@@ -129,6 +143,7 @@ export async function resetDemoGameFramework(db: Q, gameId: string): Promise<{ o
   if (gameId !== "spot_the_scam") {
     return { ok: false, error: "อนุญาตให้รีเซ็ตโหมดเดโมเฉพาะเกม spot_the_scam เท่านั้น" };
   }
+  await db.query("delete from learning_outcome where game_id = $1", [gameId]); // drafts and confirmed ones: their topics go too
   await db.query("delete from phase where game_id = $1", [gameId]);
   await db.query("delete from competency where game_id = $1", [gameId]);
   await db.query("delete from grade_scale where game_id = $1", [gameId]);

@@ -2,9 +2,10 @@
 // Play data is generated as game events and pushed through ingestEvent, like a real game would.
 import { randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
-import { ANEST_PHASES, COMPETENCIES, GRADE_SCALE, OTHER_GAMES, TOPIC_COMPETENCY, type TopicSeed } from "./framework-anest";
+import { ANEST_PHASES, COMPETENCIES, GRADE_SCALE, OTHER_GAMES, SUGGESTED_OUTCOMES, TOPIC_COMPETENCY, type TopicSeed } from "./framework-anest";
 import { importFramework } from "./import-framework";
 import { ingestEvent, sha256 } from "./ingest";
+import { seedCourse } from "./seed-course";
 import { seedScam } from "./seed-scam";
 
 export const DEMO_API_KEY = "demo-anest-sim-key-0001"; // prototype only
@@ -32,6 +33,7 @@ export async function seedDatabase(db: PGlite) {
     await seedPeople(tx);
     await seedPlay(tx);
     await seedScam(tx);
+    await seedCourse(tx);
   });
 }
 
@@ -49,6 +51,7 @@ export async function seedFramework(db: Pick<PGlite, "query">) {
     phases: ANEST_PHASES,
     competencies: [...COMPETENCIES],
     mapping: TOPIC_COMPETENCY,
+    suggested_outcomes: SUGGESTED_OUTCOMES,
     grade_scale: GRADE_SCALE,
   });
   if (!r.ok) throw new Error("Anest framework invalid: " + r.errors.join("; "));

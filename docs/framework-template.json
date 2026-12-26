@@ -123,5 +123,9 @@
     "cs_monitoring": [
       "monitoring"
     ]
-  }
+  },
+  "suggested_outcomes": [
+    { "name": "(ตัวอย่าง) ประเมินผู้ป่วยช็อกเบื้องต้นได้", "topics": ["cs_vital_signs", "cs_perfusion"] },
+    { "name": "(ตัวอย่าง) จำแนกชนิดช็อกและเลือกการรักษาเบื้องต้นได้", "topics": ["cs_shock_type", "cs_resuscitation"] }
+  ]
 }

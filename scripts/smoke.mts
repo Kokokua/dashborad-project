@@ -27,28 +27,38 @@ for (const [who, cookie, path] of [
   ["admin", admin, "/admin"], ["อาจารย์ ก.", insA, "/instructor?game=anest_sim"], ["อาจารย์ ก.", insA, "/instructor?game=spot_the_scam"],
   ["อาจารย์ ก.", insA, "/instructor/framework?game=spot_the_scam"], ["อาจารย์ ข.", insB, "/instructor"], ["679990003", stuAnest, "/me"],
 ] as const) check(`${who} ${path} 200`, (await get(path, cookie)).status === 200);
-const scamMe = await (await get("/me?view=stars", stuScam)).text();
-check("Spot the Scam student sees stars", scamMe.includes("จาก 3 ดาว"));
+const SCAM_SKILL = "ตรวจจับสัญญาณหลอกลวง"; // only on pages of Spot the Scam
+const scamMe = await (await get("/me", stuScam)).text();
+check("Spot the Scam student sees scores, not stars", scamMe.includes(SCAM_SKILL) && !scamMe.includes("จาก 3 ดาว"));
 // P-31: the header says who is logged in, so a presenter switching profiles can tell
 const adminHome = await (await get("/admin", admin)).text();
 const insHome = await (await get("/instructor", insA)).text();
 check("header says who you are", scamMe.includes("ตอนนี้คุณคือผู้เรียน") && insHome.includes("ตอนนี้คุณคือผู้สอน") && adminHome.includes("ตอนนี้คุณคือผู้ดูแลระบบ"));
-const anestStars = await get("/me?view=stars", stuAnest);
-const anestHtml = await anestStars.text();
-check("Anest student has no stars toggle", anestStars.status === 200 && anestHtml.includes("แผนภาพทักษะ") && !anestHtml.includes("แสดงผลแบบ"));
+const anestMe = await get("/me", stuAnest);
+const anestHtml = await anestMe.text();
+check("679990003 /me opens Anest Sim first", anestMe.status === 200 && anestHtml.includes("แผนภาพทักษะ") && !anestHtml.includes(SCAM_SKILL));
 // P-38 (D-48): 679990003 is in Anest Sim and Spot the Scam; tabs switch, ?game= picks one, instructors see only their courses
 check("679990003 has a game switcher with both games", anestHtml.includes('aria-label="เลือกเกม/รายวิชา"') && anestHtml.includes("Spot the Scam"));
-check("/me?game=spot_the_scam opens the Spot the Scam course", (await (await get("/me?game=spot_the_scam", stuAnest)).text()).includes("แสดงผลแบบ"));
+check("/me?game=spot_the_scam opens the Spot the Scam course", (await (await get("/me?game=spot_the_scam", stuAnest)).text()).includes(SCAM_SKILL));
 const scamSec1 = await (await get("/instructor?game=spot_the_scam", insA)).text();
 const multiPid = scamSec1.match(/\/instructor\/students\/([0-9a-f-]{36})\?course=\d+"[^>]*>679990003</)?.[1] ?? "";
 const aMulti = await get(`/instructor/students/${multiPid}?game=spot_the_scam`, insA);
 const aMultiHtml = await aMulti.text();
 check("อาจารย์ ก. sees both of 679990003's courses", Boolean(multiPid) && aMulti.status === 200
-  && aMultiHtml.includes('aria-label="เลือกเกม/รายวิชา"') && aMultiHtml.includes("แสดงผลแบบ"), `pid ${multiPid || "not found"}`);
+  && aMultiHtml.includes('aria-label="เลือกเกม/รายวิชา"') && aMultiHtml.includes(SCAM_SKILL), `pid ${multiPid || "not found"}`);
 const bMulti = await get(`/instructor/students/${multiPid}?game=spot_the_scam`, insB);
 const bMultiHtml = await bMulti.text();
 check("อาจารย์ ข. never sees 679990003's Spot the Scam course", Boolean(multiPid)
-  && (bMulti.status === 404 || (!bMultiHtml.includes("แสดงผลแบบ") && !bMultiHtml.includes('aria-label="เลือกเกม/รายวิชา"'))), `status ${bMulti.status}`);
+  && (bMulti.status === 404 || (!bMultiHtml.includes(SCAM_SKILL) && !bMultiHtml.includes('aria-label="เลือกเกม/รายวิชา"'))), `status ${bMulti.status}`);
+// course version: learning outcomes and comments
+const outA = await (await get("/instructor/outcomes", insA)).text(), outB = await (await get("/instructor/outcomes", insB)).text();
+check("อาจารย์ ก. can confirm drafts of the game team", outA.includes("ร่างจากทีมเกม รอตรวจ 2 ข้อ") && outA.includes("ยืนยัน LO นี้"));
+check("อาจารย์ ข. sees outcomes read-only", outB.includes("ดู LO ได้อย่างเดียว") && !outB.includes("ยืนยัน LO นี้") && !outB.includes("GE-DL101"));
+check("student cannot open the outcomes page", [303, 307].includes((await get("/instructor/outcomes", stuAnest)).status));
+check("student sees confirmed outcomes only", anestHtml.includes("ผลตาม Learning outcome") && !anestHtml.includes("วินิจฉัยและจัดการเหตุการณ์ระหว่างผ่าตัดได้"));
+const NOTE = "ลองทบทวน WHO checklist";
+check("a comment reaches its student and nobody else", anestHtml.includes(NOTE) && !anestHtml.includes("ส่งความเห็น") && !scamMe.includes(NOTE));
+check("a comment stays in its course", !(await (await get("/me?game=spot_the_scam", stuAnest)).text()).includes(NOTE) && !aMultiHtml.includes(NOTE) && aMultiHtml.includes("ส่งความเห็น"));
 const nextEvil = (await get("/demo-login?user=2&next=//evil.example")).headers.get("location") ?? "";
 check("demo-login ignores an off-site next", !nextEvil.includes("evil.example"), nextEvil);
 

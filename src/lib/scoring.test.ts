@@ -2,7 +2,7 @@
 // Run: pnpm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starsFor, topicScore, gradeFor, scoreAttempt, practiceSkills, cohortVisible, MIN_COHORT, type TopicDef } from "./scoring";
+import { outcomeScore, topicScore, gradeFor, scoreAttempt, practiceSkills, cohortVisible, MIN_COHORT, type TopicDef } from "./scoring";
 
 test("practise list: only skills below their own target, weakest first, at most 3; empty when all targets are met", () => {
   const s = (id: number, score: number | null, target = 80) => ({ id, score, target });
@@ -92,7 +92,9 @@ test("cohort average is hidden from students below the minimum cohort size", () 
   assert.equal(cohortVisible("instructor", 1), true); // instructors always see their own section
 });
 
-test("stars follow D-32 on the rounded score: 80 / 60 / 40 boundaries, null when not played", () => {
-  const cases: [number | null, number | null][] = [[100, 3], [80, 3], [79.5, 3], [79.4, 2], [60, 2], [59.5, 2], [59.4, 1], [40, 1], [39.5, 1], [39.4, 0], [0, 0], [null, null]];
-  for (const [score, stars] of cases) assert.equal(starsFor(score), stars, `score ${score}`);
+test("a learning outcome is the average of its scored topics; null when none is scored", () => {
+  const scores = new Map<number, number | null>([[1, 100], [2, 50], [3, null]]);
+  assert.equal(outcomeScore([1, 2], scores), 75);
+  assert.equal(outcomeScore([1, 2, 3], scores), 75); // an unscored topic does not count as 0 here
+  assert.equal(outcomeScore([3, 99], scores), null);
 });

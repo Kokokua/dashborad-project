@@ -1,5 +1,6 @@
 // Read models for the dashboards. Numeric columns are cast to float8 so they arrive as JS numbers.
 import { rows, one } from "./db";
+import { LATEST_IN_COURSE } from "./sql";
 
 export { MIN_COHORT, cohortVisible } from "./scoring";
 
@@ -20,18 +21,6 @@ export const getMapping = (gameId: string) =>
 
 export const getPhases = (gameId: string) =>
   rows<Phase>("select id, code, name from phase where game_id = $1 order by sort", [gameId]);
-
-/** latest completed attempt per participant, limited to one course and its game */
-const LATEST_IN_COURSE = `
-  latest as (
-    select distinct on (a.participant_id) a.participant_id, a.id as attempt_id, a.completed_at
-    from attempt a
-    join activity ac on ac.id = a.activity_id
-    join enrollment e on e.participant_id = a.participant_id
-    join course c on c.id = e.course_id and c.game_id = ac.game_id
-    where a.status = 'completed' and e.course_id = $1
-    order by a.participant_id, a.completed_at desc, a.id desc
-  )`;
 
 // ---------------- student report ----------------
 

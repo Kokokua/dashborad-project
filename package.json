@@ -13,7 +13,8 @@
     "game": "node --env-file-if-exists=.env.local --env-file-if-exists=mock-game/.env.local mock-game/server.mjs",
     "demo": "node scripts/demo.mjs",
     "play:game": "tsx scripts/play-game.mts",
-    "smoke": "tsx scripts/smoke.mts"
+    "smoke": "tsx scripts/smoke.mts",
+    "course:demo": "tsx scripts/course-demo.mts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

@@ -1,0 +1,180 @@
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import Link from "next/link";
+import { requireRole } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { confirmedOutcomes, copyOutcomes, deleteOutcome, draftOutcomes, outcomeTopics, saveOutcome, type Draft, type OutcomeTopic } from "@/lib/outcomes";
+import { getPhases, instructorCourses, type Phase } from "@/lib/queries";
+import { Card, PageTitle, ScoreBar, Shell } from "@/components/ui";
+import { INSTRUCTOR_NAV } from "../nav";
+
+/** A database id from a form; 0 when it is missing or not a valid id, which never matches a row. */
+const id = (v: FormDataEntryValue | null) => { const n = Number(v); return Number.isInteger(n) && n > 0 && n < 2 ** 31 ? n : 0; };
+
+function done(courseId: number, error: string | null): never {
+  if (!error) revalidatePath("/", "layout");
+  redirect(`/instructor/outcomes?course=${courseId}&${error ? `error=${encodeURIComponent(error)}` : "saved=1"}`);
+}
+
+async function save(form: FormData) {
+  "use server";
+  const user = await requireRole("instructor");
+  const courseId = id(form.get("course"));
+  const db = await getDb();
+  done(courseId, await db.transaction((tx) => saveOutcome(tx, {
+    userId: user.id, courseId, name: String(form.get("name") ?? ""), topicIds: form.getAll("topic").map(id),
+    draftId: id(form.get("draft")) || undefined, outcomeId: id(form.get("outcome")) || undefined,
+  })));
+}
+
+async function remove(form: FormData) {
+  "use server";
+  const user = await requireRole("instructor");
+  const courseId = id(form.get("course"));
+  done(courseId, await deleteOutcome(await getDb(), { userId: user.id, courseId, outcomeId: id(form.get("outcome")) }));
+}
+
+async function copy(form: FormData) {
+  "use server";
+  const user = await requireRole("instructor");
+  const courseId = id(form.get("course"));
+  const db = await getDb();
+  done(courseId, await db.transaction((tx) => copyOutcomes(tx, { userId: user.id, fromCourseId: id(form.get("from")), toCourseId: courseId })));
+}
+
+export default async function OutcomesPage({ searchParams }: { searchParams: Promise<{ course?: string; saved?: string; error?: string }> }) {
+  const user = await requireRole("instructor");
+  const sp = await searchParams;
+  const courses = await instructorCourses(user.id);
+  const course = courses.find((c) => String(c.id) === sp.course) ?? courses[0];
+  if (!course) return <Shell user={user} nav={INSTRUCTOR_NAV}><Card><p className="text-muted">ยังไม่มีรายวิชาที่คุณสอน</p></Card></Shell>;
+
+  const db = await getDb();
+  const [confirmed, drafts, topics, phases] = await Promise.all([
+    confirmedOutcomes(db, course.id), draftOutcomes(db, course.id), outcomeTopics(db, course.id), getPhases(course.game_id)]);
+  const canEdit = user.can_edit_framework;
+  const siblings = canEdit ? (await Promise.all(courses.filter((c) => c.id !== course.id && c.game_id === course.game_id)
+    .map(async (c) => ({ ...c, n: (await confirmedOutcomes(db, c.id)).length })))).filter((c) => c.n > 0) : [];
+  const common = { courseId: course.id, topics, phases, canEdit };
+
+  return (
+    <Shell user={user} nav={INSTRUCTOR_NAV}>
+      <PageTitle title="Learning outcome (LO) ของรายวิชา" game={course.game_name}
+        sub={`${course.code} ${course.name} · sec ${course.section} · LO คือสิ่งที่นักศึกษาต้องทำได้หลังเรียน`} />
+      <nav aria-label="เลือกรายวิชา" className="mb-4 flex flex-wrap gap-2 text-sm">
+        {courses.map((c) => (
+          <Link key={c.id} href={`/instructor/outcomes?course=${c.id}`} aria-current={c.id === course.id ? "page" : undefined}
+            className={`rounded-lg border px-3 py-1.5 ${c.id === course.id ? "border-accent bg-accent text-white" : "border-line bg-surface text-muted hover:border-accent hover:text-accent"}`}>
+            {c.code} sec {c.section}
+          </Link>
+        ))}
+      </nav>
+      {sp.saved && <p role="status" className="mb-4 rounded-md bg-[#e3f1e4] px-3 py-2 text-sm text-good">บันทึกแล้ว ผลตาม LO ของทุกคนใน section นี้คิดใหม่แล้ว</p>}
+      {sp.error && <p role="alert" className="mb-4 rounded-md bg-[#f8e0de] px-3 py-2 text-sm text-bad">ไม่ได้บันทึก: {sp.error}</p>}
+      {!canEdit && <p role="status" className="mb-4 rounded-md bg-[#fbeed6] px-3 py-2 text-sm text-warn">บัญชีนี้ดู LO ได้อย่างเดียว การยืนยันหรือแก้ไขต้องมีสิทธิ์แก้เกณฑ์</p>}
+
+      <ol className="mb-4 grid gap-2 text-sm sm:grid-cols-3">
+        {["ทีมเกมเสนอว่าหัวข้อในเกมตรงกับ LO ไหน", "อาจารย์ตรวจ แก้ แล้วกดยืนยัน", "นักศึกษาเห็นผลตาม LO ที่ยืนยันแล้ว"].map((t, i) => (
+          <li key={t} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
+            <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{i + 1}</span>{t}
+          </li>
+        ))}
+      </ol>
+
+      <div className="grid gap-4">
+        <Card title={`ร่างจากทีมเกม รอตรวจ ${drafts.length} ข้อ`} sub="ยังไม่ใช้คิดผลและนักศึกษายังไม่เห็น จนกว่าจะกดยืนยัน">
+          {drafts.length === 0 ? <p className="text-sm text-muted">ไม่มีร่างที่รอตรวจ</p>
+            : <ul className="grid gap-3">{drafts.map((d) => <OutcomeForm key={d.id} item={d} kind="draft" {...common} />)}</ul>}
+        </Card>
+
+        <Card title={`ยืนยันแล้ว ${confirmed.length} ข้อ`} sub="คะแนนคือค่าเฉลี่ยของ section นี้ จากรอบล่าสุดของแต่ละคน">
+          {confirmed.length === 0 ? <p className="text-sm text-muted">ยังไม่มี LO ที่ยืนยันแล้ว นักศึกษาจึงยังไม่เห็นผลตาม LO</p>
+            : <ul className="grid gap-3">{confirmed.map((o) => <OutcomeForm key={o.id} item={o} kind="confirmed" avg={o.class_avg} fromGame={o.from_game} {...common} />)}</ul>}
+          {siblings.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
+              <span className="text-muted">คัดลอกจาก section ที่ยืนยันแล้ว:</span>
+              {siblings.map((s) => (
+                <form key={s.id} action={copy}>
+                  <input type="hidden" name="course" value={course.id} /><input type="hidden" name="from" value={s.id} />
+                  <button className="rounded-lg border border-accent px-3 py-1.5 font-medium text-accent hover:bg-accent-soft">sec {s.section} ({s.n} ข้อ)</button>
+                </form>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        {canEdit && (
+          <Card title="เพิ่ม LO เอง" sub="พิมพ์ตามเอกสารรายวิชา แล้วเลือกหัวข้อในเกมที่ตรงกัน">
+            <ul><OutcomeForm item={{ id: 0, name: "", topic_ids: [] }} kind="new" {...common} /></ul>
+          </Card>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+function OutcomeForm({ item, kind, avg, fromGame, courseId, topics, phases, canEdit }: {
+  item: Draft; kind: "draft" | "confirmed" | "new"; avg?: number | null; fromGame?: boolean;
+  courseId: number; topics: OutcomeTopic[]; phases: Phase[]; canEdit: boolean;
+}) {
+  const key = `${kind}-${item.id}`;
+  const chosen = topics.filter((t) => item.topic_ids.includes(t.id));
+  return (
+    <li className={`rounded-lg border border-line p-3 ${kind === "draft" ? "border-l-4 border-l-warn" : kind === "confirmed" ? "border-l-4 border-l-good" : ""}`}>
+      <form action={save} className="grid gap-2">
+        <input type="hidden" name="course" value={courseId} />
+        {kind === "draft" && <input type="hidden" name="draft" value={item.id} />}
+        {kind === "confirmed" && <input type="hidden" name="outcome" value={item.id} />}
+        <div className="grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+          <div>
+            <label htmlFor={`${key}-name`} className="mb-1 block text-xs text-muted">
+              {kind === "new" ? "ข้อความ LO" : `นักศึกษาต้องทำได้${fromGame ? " · มาจากร่างของทีมเกม" : ""}`}
+            </label>
+            <input id={`${key}-name`} name="name" defaultValue={item.name} required maxLength={300} readOnly={!canEdit}
+              placeholder="เช่น อธิบายวิธีตรวจสอบเว็บไซต์ก่อนกรอกข้อมูลได้"
+              className="w-full rounded border border-field bg-surface px-2 py-1.5 text-sm font-medium read-only:border-transparent read-only:bg-transparent read-only:px-0" />
+          </div>
+          {kind === "confirmed" && <div><span className="mb-1 block text-xs text-muted">เฉลี่ย section</span><ScoreBar score={avg ?? null} /></div>}
+        </div>
+        {kind !== "new" && (
+          <p className="flex flex-wrap items-center gap-1 text-xs">
+            <span className="text-muted">หัวข้อในเกม:</span>
+            {chosen.map((t) => <span key={t.id} className="rounded-full bg-accent-soft px-2 py-0.5 text-accent">{t.name}</span>)}
+          </p>
+        )}
+        {canEdit && (
+          <>
+            <details open={kind === "new"}>
+              <summary className="cursor-pointer text-sm text-accent">{kind === "new" ? "เลือกหัวข้อในเกม" : "แก้หัวข้อ"}</summary>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                {phases.filter((p) => topics.some((t) => t.phase_id === p.id)).map((p) => (
+                  <fieldset key={p.id} className="rounded border border-line px-2 pb-2">
+                    <legend className="px-1 text-xs text-muted">{p.name}</legend>
+                    {topics.filter((t) => t.phase_id === p.id).map((t) => (
+                      <label key={t.id} className="flex items-center gap-2 py-0.5 text-sm">
+                        <input type="checkbox" name="topic" value={t.id} defaultChecked={item.topic_ids.includes(t.id)} className="size-4 accent-accent" />{t.name}
+                      </label>
+                    ))}
+                  </fieldset>
+                ))}
+              </div>
+            </details>
+            <button className={`justify-self-start rounded-lg px-4 py-1.5 text-sm font-medium ${kind === "confirmed" ? "border border-accent text-accent hover:bg-accent-soft" : "bg-accent text-white hover:opacity-90"}`}>
+              {kind === "draft" ? "ยืนยัน LO นี้" : kind === "confirmed" ? "บันทึกการแก้" : "เพิ่มและยืนยัน"}
+            </button>
+          </>
+        )}
+      </form>
+      {canEdit && kind === "confirmed" && (
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer text-bad">เอาออก…</summary>
+          <form action={remove} className="mt-1 flex flex-wrap items-center gap-2">
+            <input type="hidden" name="course" value={courseId} /><input type="hidden" name="outcome" value={item.id} />
+            <button className="rounded border border-bad px-3 py-1 font-medium text-bad hover:bg-[#f8e0de]">ยืนยันเอา LO นี้ออก</button>
+            <span className="text-xs text-muted">{fromGame ? "ร่างของทีมเกมจะกลับไปรอตรวจ" : "ข้อความที่พิมพ์ไว้จะหายไป"}</span>
+          </form>
+        </details>
+      )}
+    </li>
+  );
+}
