@@ -17,7 +17,7 @@ export default async function AttemptTrace({ params, searchParams }: { params: P
   const user = await requireRole("student", "instructor", "admin");
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const t = await attemptTrace(id, formId((await searchParams).course ?? null));
+  const t = await attemptTrace(id, formId((await searchParams).course ?? null), user.role === "instructor" ? user.id : 0);
   if (!t) notFound();
 
   const allowed = user.role === "admin"

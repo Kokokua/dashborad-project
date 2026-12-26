@@ -102,8 +102,9 @@ export async function topicScores(attemptId: string) {
 }
 
 /** Everything needed to show how one attempt's JSON events became topic scores and skills (R-32). */
-/** `courseId` = the section it was opened from; it decides how the result is shown when the student is in several sections of the game. */
-export async function attemptTrace(attemptId: string, courseId = 0) {
+/** `courseId` = the section it was opened from; it decides how the result is shown when the student is in several sections of the game.
+ *  With `teacherId` only the sections that instructor teaches are used. */
+export async function attemptTrace(attemptId: string, courseId = 0, teacherId = 0) {
   const head = await one<{
     attempt_id: string; participant_id: string; status: string; started_at: string; completed_at: string | null;
     game_id: string; game_name: string; activity: string; total: number | null; grade: string | null; course_id: number | null;
@@ -112,8 +113,9 @@ export async function attemptTrace(attemptId: string, courseId = 0) {
             ac.code as activity, r.total_score::float8 as total, r.grade, coalesce(c.result_format, 'grade') as result_format, coalesce(c.pass_mark, 60) as pass_mark, c.id as course_id
      from attempt a join activity ac on ac.id = a.activity_id join game g on g.id = ac.game_id
      left join lateral (select c.* from enrollment e join course c on c.id = e.course_id
-       where e.participant_id = a.participant_id and c.game_id = ac.game_id order by c.id = $2 desc, c.id limit 1) c on true
-     left join attempt_result r on r.attempt_id = a.id where a.id = $1`, [attemptId, courseId]);
+       where e.participant_id = a.participant_id and c.game_id = ac.game_id
+         and ($3 = 0 or exists (select 1 from course_instructor ci where ci.course_id = c.id and ci.user_id = $3)) order by c.id = $2 desc, c.id limit 1) c on true
+     left join attempt_result r on r.attempt_id = a.id where a.id = $1`, [attemptId, courseId, teacherId]);
   if (!head) return null;
   const [events, topics, skills, mapping] = await Promise.all([
     rows<{ id: number; type: string; event_id: string | null; occurred_at: string; received_at: string; payload: Record<string, unknown> }>(
