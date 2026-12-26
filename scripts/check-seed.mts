@@ -521,3 +521,22 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await commentsFor(db, s30, anes2)).length === 0, "the author can delete it");
   console.log("ok: comments stay in one course, only its instructors write to its students, only the author deletes");
 }
+
+// ---------------------------------------------------------------- data kept in a folder (pnpm demo --keep)
+{
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { openDb } = await import("../src/lib/db");
+  const dir = mkdtempSync(`${tmpdir()}/skill-db-`);
+  const first = await openDb(dir);
+  await first.query("update app_user set display_name = 'แก้แล้ว' where student_code = '679990003'");
+  const count = async (d: typeof first) => (await d.query<{ n: number }>("select count(*)::int as n from event")).rows[0].n;
+  const n = await count(first);
+  await first.close();
+  const second = await openDb(dir);
+  const name = (await second.query<{ display_name: string }>("select display_name from app_user where student_code = '679990003'")).rows[0].display_name;
+  if (name !== "แก้แล้ว" || (await count(second)) !== n) throw new Error("data in a folder was not kept, or the sample data went in twice");
+  await second.close();
+  rmSync(dir, { recursive: true, force: true });
+  console.log("ok: data in a folder survives a restart, and the sample data goes in only once");
+}

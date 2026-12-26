@@ -267,7 +267,7 @@ async function post(bodies) {
     return { sent: bodies, status: 0, answer: { reason: "ติดต่อ server ของเกมไม่ได้" } };
   }
 }
-const unreachable = (result) => result.status === 0 || result.status === 401 || result.status >= 500;
+const unreachable = (result) => result.status === 0 || result.status === 401 || result.status === 429 || result.status >= 500;
 const countFailures = (result) => (result.sent ?? []).forEach((ev, k) => {
   if (attempt && ev.attempt === attempt.id && result.answer?.results?.[k]?.ok !== true) attempt.failed += 1;
 });

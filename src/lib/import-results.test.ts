@@ -14,7 +14,7 @@ test("CSV cells: quotes, doubled quotes, CRLF, BOM and tabs", () => {
 test("times are Thai time and must exist", () => {
   assert.equal(thaiTime("2026-12-01 14:30"), "2026-12-01T07:30:00.000Z");
   assert.equal(thaiTime("2026-12-01"), "2026-12-01T05:00:00.000Z");
-  for (const bad of ["2026-02-30", "2026-13-01", "01/12/2026", "2026-12-01 25:00", ""]) assert.equal(thaiTime(bad), null, bad);
+  for (const bad of ["2026-02-30", "2026-13-01", "01/12/2026", "2026-12-01 25:00", "0026-12-27", ""]) assert.equal(thaiTime(bad), null, bad);
 });
 
 test("results: a blank value is not reported, 0 is a value", () => {
@@ -29,6 +29,7 @@ test("results: each problem names its line, and nothing is guessed", () => {
   assert.match(parse("student_code,completed_at,zzz\n1,2026-12-01,1").errors[0], /zzz/);
   assert.match(parse(`${head}679990001,2026-12-01,-1,1`).errors[0], /บรรทัด 2: a/);
   assert.match(parse(`${head}679990001,2026-12-01,1e3,1`).errors[0], /บรรทัด 2: a/);
+  assert.match(parse(`${head}679990001,2026-12-01,${"9".repeat(400)},1`).errors[0], /บรรทัด 2: a/); // would become Infinity
   assert.match(parse(`${head}679990001,2026-12-01,,`).errors[0], /บรรทัด 2/);
   assert.match(parse(`${head}679990001,2027-01-05,1,1`).errors[0], /อนาคต/);
   assert.match(parse(`${head}679990001,2026-12-01,1,1\n679990001,2026-12-01,2,2`).errors[0], /บรรทัด 3/);

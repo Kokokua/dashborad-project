@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { seedDatabase } from "./seed";
 
-// ponytail: in-memory Postgres (PGlite) that is rebuilt from migrations + a deterministic
-// mock seed on every server start. For Supabase, swap this for a postgres.js client with the
-// same query(sql, params) shape and run supabase/migrations instead of the seed.
+// ponytail: Postgres inside this process (PGlite) with a deterministic mock seed. By default it lives in memory and is
+// rebuilt on every start; with DB_DIR it is kept in that folder (`pnpm demo --keep`), one server per folder.
+// For Supabase, swap this for a postgres.js client with the same query(sql, params) shape and run supabase/migrations instead of the seed.
 
 export type Db = PGlite;
 
@@ -16,21 +16,34 @@ const MIGRATIONS = ["0001_schema.sql", "0003_competency_per_game.sql", "0004_out
   "0006_result_format.sql", "0007_comment_read.sql", "0008_criteria_change.sql",
   "0009_course_once.sql", "0010_staff_request.sql"];
 
+/** Runs the migrations this database has not had yet, each one completely or not at all. */
 export async function applySchema(db: PGlite) {
-  for (const f of MIGRATIONS) await db.exec(readFileSync(path.join(process.cwd(), "supabase", "migrations", f), "utf8"));
+  await db.exec("create table if not exists schema_migration (file text primary key, applied_at timestamptz not null default now())");
+  const done = new Set((await db.query<{ file: string }>("select file from schema_migration")).rows.map((r) => r.file));
+  for (const f of MIGRATIONS.filter((f) => !done.has(f))) {
+    await db.transaction(async (tx) => {
+      await tx.exec(readFileSync(path.join(process.cwd(), "supabase", "migrations", f), "utf8"));
+      await tx.query("insert into schema_migration (file) values ($1)", [f]);
+    });
+  }
 }
 
-async function init(): Promise<Db> {
-  const db = new PGlite();
+/** In memory without `dir`. The mock data goes in once, in one transaction, so a start that was cut short is not half filled. */
+export async function openDb(dir?: string): Promise<Db> {
+  if (dir) mkdirSync(dir, { recursive: true });
+  const db = new PGlite(dir);
   await applySchema(db);
   const t0 = Date.now();
-  await seedDatabase(db);
-  console.log(`[db] PGlite ready, mock data seeded in ${Date.now() - t0} ms`);
+  if ((await db.query("select 1 from app_user limit 1")).rows.length) console.log(`[db] opened ${dir}, data kept from last time`);
+  else {
+    await seedDatabase(db);
+    console.log(`[db] PGlite ready, mock data seeded in ${Date.now() - t0} ms`);
+  }
   return db;
 }
 
 export function getDb(): Promise<Db> {
-  g.__skillDb ??= init().catch((err) => {
+  g.__skillDb ??= openDb(process.env.DB_DIR || undefined).catch((err) => {
     g.__skillDb = undefined; // allow a retry on the next request
     throw err;
   });

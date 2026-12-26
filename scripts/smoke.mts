@@ -142,6 +142,16 @@ check("an instructor cannot answer by posting the form", (await post303("/reques
 // CSV import page
 check("import page: own section only, lists the topic codes", (await (await get(`/instructor/import?course=${ge2}`, insA)).text()).includes("respond_order")
   && (await get(`/instructor/import?course=${ge2}`, insB)).headers.get("location") === "/instructor" && (await get(`/instructor/import?course=${ge2}`, stuAnest)).headers.get("location") === "/me");
+// request limit: use the key of the other sample game, so the rest of the checks can still send
+let limited = 0, sentOk = 0;
+for (let i = 0; i < 40 && !limited; i++) {
+  const batch = await Promise.all(Array.from({ length: 25 }, () => fetch(`${URL}/api/v1/events`, { method: "POST", headers: { "x-api-key": "demo-anest-sim-key-0001" }, body: "not json" })));
+  sentOk += batch.filter((r) => r.status === 400).length;
+  const stop = batch.find((r) => r.status === 429);
+  if (stop) limited = Number(stop.headers.get("retry-after"));
+}
+check("Event API stops a key after 600 requests a minute, with a time to wait", sentOk <= 600 && limited > 0 && limited <= 60, `${sentOk} ${limited}`);
+check("another key is not affected", (await fetch(`${URL}/api/v1/events`, { method: "POST", headers: { "x-api-key": KEY }, body: "not json" })).status === 400);
 const nextEvil = (await get("/demo-login?user=2&next=//evil.example")).headers.get("location") ?? "";
 check("demo-login ignores an off-site next", !nextEvil.includes("evil.example"), nextEvil);
 

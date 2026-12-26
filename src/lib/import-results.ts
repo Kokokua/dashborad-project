@@ -36,6 +36,7 @@ export function thaiTime(s: string): string | null {
   const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2})?)?$/);
   if (!m) return null;
   const [y, mo, d, h, mi] = [m[1], m[2], m[3], m[4] ?? "12", m[5] ?? "00"].map(Number);
+  if (y < 2000) return null; // Date.UTC reads the years 0-99 as 1900-1999
   const t = new Date(Date.UTC(y, mo - 1, d, h, mi));
   if (t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d || h > 23 || mi > 59) return null; // 2026-02-30 would silently become March
   return new Date(t.getTime() - 7 * 3600_000).toISOString();
@@ -62,7 +63,7 @@ export function parseResults(text: string, topics: Set<string>, now = Date.now()
     const values = cols.flatMap((topic, k) => {
       const v = cells[k + 2] ?? "";
       if (v === "") return []; // not reported: counts as 0 points, as in the Event API
-      if (!/^\d+(\.\d+)?$/.test(v)) { errors.push(`บรรทัด ${line}: ${topic} ต้องเป็นจำนวนครั้งตั้งแต่ 0`); return []; }
+      if (!/^\d{1,9}(\.\d{1,6})?$/.test(v)) { errors.push(`บรรทัด ${line}: ${topic} ต้องเป็นจำนวนครั้งตั้งแต่ 0`); return []; }
       return [{ topic, value: Number(v) }];
     });
     if (cols.every((_, k) => !(cells[k + 2] ?? ""))) { errors.push(`บรรทัด ${line}: ไม่มีค่าของหัวข้อไหนเลย`); continue; }

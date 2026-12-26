@@ -1,6 +1,9 @@
 // Starts the dashboard (port 3000) and the mock game (port 3001) together for the 22 Dec demo, on this laptop only (D-35).
 // Run `pnpm build` once first; then `pnpm demo`. Ctrl+C stops both.
+// `pnpm demo --keep` keeps the data in .data/ between starts; delete that folder to go back to the sample data.
 import { spawn } from "node:child_process";
+
+if (process.argv.includes("--keep")) process.env.DB_DIR ??= ".data/db";
 
 const run = (name, cmd) => {
   const p = spawn(cmd, { shell: true, stdio: ["ignore", "pipe", "pipe"] });

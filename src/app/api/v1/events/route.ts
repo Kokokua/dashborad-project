@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { gameForApiKey, ingestEvent } from "@/lib/ingest";
+import { PER_MINUTE, overLimit } from "@/lib/rate-limit";
 
 const MAX_BATCH = 500;
 const MAX_BYTES = 512 * 1024; // 500 events of a few hundred bytes each fit comfortably
@@ -13,6 +14,11 @@ const MAX_BYTES = 512 * 1024; // 500 events of a few hundred bytes each fit comf
 export async function POST(req: Request) {
   const db = await getDb();
   const gameId = await gameForApiKey(db, req.headers.get("x-api-key"));
+  // Before anything is read or logged. All unknown keys share one counter, so they cannot fill the log either.
+  const wait = overLimit(gameId ?? "unknown key");
+  if (wait) {
+    return NextResponse.json({ error: `ส่งเกิน ${PER_MINUTE} ครั้งต่อนาที ลองใหม่ในอีก ${wait} วินาที` }, { status: 429, headers: { "retry-after": String(wait) } });
+  }
   // Reject a missing or wrong key before reading the body, so anonymous callers can't make the server
   // parse large payloads or fill the log (one log row per refused request, not per event).
   if (!gameId) {

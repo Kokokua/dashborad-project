@@ -7,7 +7,8 @@ import type { ImportOutcome } from "@/lib/import-results";
 export function ImportResults({ courseId, template, fileName }: { courseId: number; template: string; fileName: string }) {
   const [text, setText] = useState(""); // controlled, so the text stays after "check"
   const [r, action, pending] = useActionState<ImportOutcome | null, FormData>(async (prev, form) => {
-    const next = await runImport(prev, form);
+    if (String(form.get("results") ?? "").length > 300_000) return { ok: false, errors: ["ไฟล์ใหญ่เกินไป แบ่งเป็นหลายไฟล์"] };
+    const next = await runImport(prev, form).catch((): ImportOutcome => ({ ok: false, errors: ["ติดต่อระบบไม่ได้ ยังไม่ได้บันทึกอะไร ลองอีกครั้ง"] }));
     if (next.ok && !next.dryRun) setText("");
     return next;
   }, null);

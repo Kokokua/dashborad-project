@@ -40,3 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 docs/.build/
+
+# data of `pnpm demo --keep`
+/.data/
