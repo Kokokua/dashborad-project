@@ -10,13 +10,15 @@ type Q = Pick<PGlite, "query">;
 
 z.config(th()); // the reasons are read by game teams and staff: on the API and in the log, for events and templates
 
+// What Postgres cannot store must be refused here: an error would answer 500, and the game would send the same event for ever.
+const Text = z.string().min(1).max(100).refine((s) => !s.includes("\u0000"), "มีตัวอักษรที่เก็บไม่ได้");
 export const EventSchema = z.object({
-  participant: z.object({ student_code: z.string().min(1) }),
-  activity: z.string().min(1),
+  participant: z.object({ student_code: Text }),
+  activity: Text,
   attempt: z.uuid(),
   event: z.enum(["attempt_started", "topic_completed", "attempt_completed"]),
-  event_id: z.string().min(1).max(100), // required (D-48, P-1/T-4): makes every retry safe
-  occurred_at: z.iso.datetime({ offset: true }),
+  event_id: Text, // required (D-48, P-1/T-4): makes every retry safe
+  occurred_at: z.iso.datetime({ offset: true }).refine((s) => Date.parse(s) >= 0, "ต้องเป็นปี 1970 ขึ้นไป"),
   payload: z.record(z.string(), z.unknown()).default({}),
 });
 export type GameEvent = z.infer<typeof EventSchema>;
@@ -63,38 +65,6 @@ export async function loadFramework(db: Q, gameId: string): Promise<Framework> {
   return { topics, byCode: new Map(topics.map((t) => [t.code, t])), mapping, scale };
 }
 
-// Small lookup caches: a game sends dozens of events per attempt for the same student and activity.
-// Only hits are cached (a student enrolled later is still found). Keyed per DB/transaction handle,
-// so a rolled-back transaction never leaks cached rows.
-// The API uses a new handle for each event, so only the seed and the checks reuse rows.
-let lookups = new WeakMap<object, Map<string, { id: number | string }>>();
-export const clearLookups = () => { lookups = new WeakMap(); };
-
-async function cached<T extends { id: number | string }>(db: Q, key: string, load: () => Promise<T | undefined>) {
-  let m = lookups.get(db);
-  if (!m) lookups.set(db, (m = new Map()));
-  const hit = m.get(key) as T | undefined;
-  if (hit) return hit;
-  const row = await load();
-  if (row) m.set(key, row);
-  return row;
-}
-
-// The lock on the game waits for a change of the criteria that is being saved, so no round is scored with the old ones after it.
-const lookupActivity = (db: Q, gameId: string, code: string) =>
-  cached(db, `a:${gameId}:${code}`, async () =>
-    (await db.query<{ id: number }>("select a.id from activity a join game g on g.id = a.game_id where a.code = $1 and g.id = $2 for share of g", [code, gameId])).rows[0]);
-
-const lookupTopic = (db: Q, gameId: string, code: string) =>
-  cached(db, `t:${gameId}:${code}`, async () =>
-    (await db.query<{ id: number }>("select id from topic where game_id = $1 and code = $2 and metric is not null", [gameId, code])).rows[0]);
-
-const lookupParticipant = (db: Q, studentCode: string) =>
-  cached(db, `p:${studentCode}`, async () =>
-    (await db.query<{ id: string }>(
-      `select p.id from participant p join app_user u on u.id = p.user_id
-       where u.student_code = $1 and u.role = 'student'`, [studentCode])).rows[0]);
-
 async function log(db: Q, gameId: string | null, status: "accepted" | "rejected", eventType: string | null, reason?: string, at?: string) {
   await db.query(
     "insert into ingest_log (game_id, status, reason, event_type, received_at) values ($1, $2, $3, $4, coalesce($5::timestamptz, now()))",
@@ -120,18 +90,21 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
     return reject("occurred_at อยู่ในอนาคตเกิน 1 วัน (ตรวจนาฬิกาของเครื่องที่ส่ง)", e.event);
   }
 
-  const act = await lookupActivity(db, gameId, e.activity);
-  if (!act) return reject(`ไม่พบ activity "${e.activity}" ของเกมนี้`, e.event);
-
+  // a string only: ["sms_bank"] would pass String() here but read back as '["sms_bank"]' when scoring
+  const code = typeof e.payload.topic === "string" ? e.payload.topic.replaceAll("\u0000", "?") : "";
   // Pseudonymize: the student code is used only to look up the pseudonym and is never stored with play data.
-  const p = await lookupParticipant(db, e.participant.student_code);
-  if (!p) return reject("ไม่พบผู้เรียนในระบบ (ยังไม่ได้ลงทะเบียน)", e.event);
+  // The lock on the game waits for a change of the criteria that is being saved, so no round is scored with the old ones after it.
+  const known = (await db.query<{ activity: number | null; participant: string | null; topic: number | null }>(
+    `select (select a.id from activity a where a.game_id = g.id and a.code = $2) as activity,
+            (select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = $3 and u.role = 'student') as participant,
+            (select t.id from topic t where t.game_id = g.id and t.code = $4 and t.metric is not null) as topic
+     from game g where g.id = $1 for share of g`, [gameId, e.activity, e.participant.student_code, code])).rows[0];
+  if (!known?.activity) return reject(`ไม่พบ activity "${e.activity}" ของเกมนี้`, e.event);
+  if (!known.participant) return reject("ไม่พบผู้เรียนในระบบ (ยังไม่ได้ลงทะเบียน)", e.event);
 
   if (e.event === "topic_completed") {
-    // a string only: ["sms_bank"] would pass String() here but read back as '["sms_bank"]' when scoring
-    const code = typeof e.payload.topic === "string" ? e.payload.topic : "";
     const value = e.payload.value;
-    if (!(await lookupTopic(db, gameId, code))) return reject(`ไม่พบหัวข้อ "${code}" (ต้องเป็นหัวข้อย่อยที่มีเกณฑ์)`, e.event);
+    if (!known.topic) return reject(`ไม่พบหัวข้อ "${code}" (ต้องเป็นหัวข้อย่อยที่มีเกณฑ์)`, e.event);
     // a JSON number only: true, null, "3" or [3] would score as NaN or full marks when re-read later
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return reject("payload.value ต้องเป็นตัวเลข (number) ตั้งแต่ 0 ขึ้นไป", e.event);
   }
@@ -150,7 +123,7 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
     `select a.participant_id, a.status, ac.game_id, a.completed_at from attempt a join activity ac on ac.id = a.activity_id where a.id = $1 for update of a`,
     [e.attempt])).rows[0];
   if (existing && existing.game_id !== gameId) return reject("attempt นี้เป็นของเกมอื่น", e.event);
-  if (existing && existing.participant_id !== p.id) return reject("attempt นี้เป็นของผู้เรียนคนอื่น", e.event);
+  if (existing && existing.participant_id !== known.participant) return reject("attempt นี้เป็นของผู้เรียนคนอื่น", e.event);
   // An attempt that is not completed stays open: a game that lets players stop and come back later keeps
   // sending events with the same attempt id, and the round is scored only when attempt_completed arrives.
   // An event held up on the way (a retry after a lost connection) still counts when it happened before the end: the round is scored
@@ -160,11 +133,11 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   let note = late ? "มาถึงหลังจบรอบ คิดคะแนนใหม่แล้ว" : undefined;
   if (!existing) {
     // kept, not refused: students may play before the roster is ready. Staff see why no instructor can find the round yet.
-    const inClass = (await db.query("select 1 from enrollment e join course c on c.id = e.course_id where e.participant_id = $1 and c.game_id = $2 limit 1", [p.id, gameId])).rows[0];
+    const inClass = (await db.query("select 1 from enrollment e join course c on c.id = e.course_id where e.participant_id = $1 and c.game_id = $2 limit 1", [known.participant, gameId])).rows[0];
     if (!inClass) note = "ผู้เรียนยังไม่อยู่ใน section ของเกมนี้ ผู้สอนจะเห็นเมื่อเพิ่มรายชื่อและรอบนี้จบ";
     await db.query(
       "insert into attempt (id, participant_id, activity_id, started_at) values ($1, $2, $3, $4)",
-      [e.attempt, p.id, act.id, e.occurred_at]);
+      [e.attempt, known.participant, known.activity, e.occurred_at]);
   }
 
   // only what the scoring and the trace use: a name or an account that a game adds must not sit next to the pseudonym

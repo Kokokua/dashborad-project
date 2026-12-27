@@ -2,7 +2,6 @@
 // The template format is documented by docs/framework-template.json.
 import { z } from "zod";
 import type { PGlite } from "@electric-sql/pglite";
-import { clearLookups } from "./ingest";
 
 type Q = Pick<PGlite, "query">;
 
@@ -134,7 +133,6 @@ export async function importFramework(db: Q, input: unknown, opts: { dryRun?: bo
   for (const a of t.activities) {
     await db.query("insert into activity (game_id, code, name) values ($1, $2, $3)", [t.game.id, a.code, a.name]);
   }
-  clearLookups();
   return { ok: true, gameId: t.game.id, topics: codes.length, summary, dryRun: false };
 }
 
@@ -151,6 +149,5 @@ export async function resetDemoGameFramework(db: Q, gameId: string): Promise<{ o
   await db.query("delete from activity where game_id = $1", [gameId]);
   await db.query("delete from ingest_log where game_id = $1", [gameId]);
   await db.query("update game set status = 'not_connected', api_key_hash = null, api_key_hint = null where id = $1", [gameId]);
-  clearLookups();
   return { ok: true };
 }

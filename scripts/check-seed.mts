@@ -298,6 +298,13 @@ const arrTopic = await ingestEvent(db, "spot_the_scam", { participant: { student
 if (arrTopic.ok) throw new Error("a topic given as an array was accepted");
 console.log("ok: a topic given as an array is refused");
 
+// what Postgres cannot store must be refused: an error answers 500, and the game would send the same event for ever
+const storable = { participant: { student_code: "679990121" }, activity: "spot_the_scam:main", attempt: crypto.randomUUID(), event: "topic_completed", event_id: "nul", occurred_at: new Date().toISOString(), payload: { topic: "sms_bank", value: 1 } };
+for (const odd of [{ participant: { student_code: "6\u0000" } }, { activity: "a\u0000" }, { event_id: "a\u0000" }, { payload: { topic: "a\u0000", value: 1 } }, { occurred_at: "0000-01-01T00:00:00Z" }]) {
+  if ((await ingestEvent(db, "spot_the_scam", { ...storable, ...odd })).ok) throw new Error(`accepted: ${JSON.stringify(odd)}`);
+}
+console.log("ok: characters and dates that Postgres cannot store are refused with a reason");
+
 // P-27: best and average in the overview/CSV and the "all rounds" CSV agree with the student page (this game's rounds only)
 const { courseRounds } = await import("../src/lib/queries");
 const row27 = await rowFor();
