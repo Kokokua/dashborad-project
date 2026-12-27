@@ -9,6 +9,7 @@ import { MAX_ROSTER_LINES, addStudents, roster, rosterCourses, withdrawStudent }
 import { Card, PageTitle, Shell } from "@/components/ui";
 import { ADMIN_NAV } from "../admin/nav";
 import { INSTRUCTOR_NAV } from "../instructor/nav";
+import { Submit } from "@/components/submit";
 
 function done(courseId: number, query: string): never {
   if (!query.startsWith("error")) revalidatePath("/", "layout");
@@ -70,7 +71,7 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
             <label className="grid gap-1 text-sm">ไฟล์ CSV (ไม่บังคับ)
               <input type="file" name="file" accept=".csv,text/csv,text/plain" className="w-full min-w-0 text-sm file:mr-3 file:rounded file:border file:border-line file:bg-bg file:px-3 file:py-1" />
             </label>
-            <button className="justify-self-start rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">เพิ่มเข้า section นี้</button>
+            <Submit className="justify-self-start rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">เพิ่มเข้า section นี้</Submit>
             <p className="text-xs text-muted">เดโมรับเฉพาะรหัสสมมติ 67999xxxx ห้ามใส่รหัสจริง · ถ้ามีบรรทัดผิด ระบบจะไม่บันทึกเลยและบอกว่าบรรทัดไหน</p>
           </form>
         </Card>
@@ -85,7 +86,7 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
                     <summary className="cursor-pointer text-xs text-bad" aria-label={`ถอน ${s.student_code}`}>ถอน…</summary>
                     <form action={withdraw} className="mt-1">
                       <input type="hidden" name="course" value={course.id} /><input type="hidden" name="student" value={s.student_code} />
-                      <button className="rounded border border-bad px-2 py-1 text-xs font-medium text-bad hover:bg-[#f8e0de]">ยืนยันถอน {s.student_code}</button>
+                      <Submit className="rounded border border-bad px-2 py-1 text-xs font-medium text-bad hover:bg-[#f8e0de]">ยืนยันถอน {s.student_code}</Submit>
                     </form>
                   </details>
                 </li>

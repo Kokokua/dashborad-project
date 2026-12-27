@@ -8,6 +8,7 @@ import { getCompetencies, getPhases } from "@/lib/queries";
 import { Card, PageTitle, Shell, fmtDateTime } from "@/components/ui";
 import { ADMIN_NAV } from "../../admin/nav";
 import { INSTRUCTOR_NAV } from "../nav";
+import { Submit } from "@/components/submit";
 
 async function saveFramework(form: FormData) {
   "use server";
@@ -174,7 +175,7 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
               เหตุผลที่แก้
               <input name="reason" required maxLength={MAX_REASON} placeholder="เช่น อาจารย์ผู้สอนขอให้เข้มขึ้น" className="min-w-0 grow basis-52 rounded border border-field bg-surface px-2 py-1.5" />
             </label>
-            <button className="rounded-lg bg-accent px-5 py-2 font-medium text-white hover:opacity-90">บันทึกและคำนวณใหม่</button>
+            <Submit className="rounded-lg bg-accent px-5 py-2 font-medium text-white hover:opacity-90">บันทึกและคำนวณใหม่</Submit>
           </div>
         )}
       </form>

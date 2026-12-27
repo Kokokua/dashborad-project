@@ -11,6 +11,7 @@ import { CriteriaNote } from "@/components/criteria-note";
 import { Card, PageTitle, ScoreBar, Shell, fmt } from "@/components/ui";
 import { OutcomeCoverage } from "@/components/outcome-coverage";
 import { INSTRUCTOR_NAV } from "../nav";
+import { Submit } from "@/components/submit";
 
 function done(courseId: number, error: string | null): never {
   if (!error) revalidatePath("/", "layout");
@@ -99,7 +100,7 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
               {siblings.map((s) => (
                 <form key={s.id} action={copy}>
                   <input type="hidden" name="course" value={course.id} /><input type="hidden" name="from" value={s.id} />
-                  <button className="rounded-lg border border-accent px-3 py-1.5 font-medium text-accent hover:bg-accent-soft">sec {s.section} ({s.n} ข้อ)</button>
+                  <Submit className="rounded-lg border border-accent px-3 py-1.5 font-medium text-accent hover:bg-accent-soft">sec {s.section} ({s.n} ข้อ)</Submit>
                 </form>
               ))}
             </div>
@@ -133,8 +134,8 @@ function OutcomeForm({ item, kind, no, passMark = PASS_MARK, results = [], fromG
   const about = item.name || "LO ใหม่"; // names the repeated buttons for screen readers
   const chosen = topics.filter((t) => item.topic_ids.includes(t.id));
   const saveButton = (
-    <button aria-label={`${WORDS[kind].save}: ${about}`}
-      className="justify-self-start rounded-lg bg-accent px-4 py-1.5 text-sm font-medium text-white hover:opacity-90">{WORDS[kind].save}</button>
+    <Submit aria-label={`${WORDS[kind].save}: ${about}`}
+      className="justify-self-start rounded-lg bg-accent px-4 py-1.5 text-sm font-medium text-white hover:opacity-90">{WORDS[kind].save}</Submit>
   );
   return (
     <li className={kind === "new" ? "" : `rounded-lg border border-l-4 border-line p-3 ${kind === "draft" ? "border-l-warn" : "border-l-good"}`}>

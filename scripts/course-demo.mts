@@ -77,8 +77,10 @@ try {
   await page.getByRole("link", { name: new RegExp(STUDENT.code) }).first().click();
   await page.getByLabel("เขียนความเห็น").fill(NOTE);
   await show("5. อาจารย์เปิดหน้านักศึกษา ดูผล แล้วเขียนความเห็นถึงคนนั้น", page.getByLabel("เขียนความเห็น"));
-  await page.getByRole("button", { name: "ส่งความเห็น" }).click();
+  await page.getByRole("button", { name: "ส่งความเห็น" }).dblclick(); // a second click must not send it twice
   await show("ความเห็นถูกบันทึก เห็นเฉพาะนักศึกษาคนนี้กับอาจารย์ผู้สอน", page.locator("li", { hasText: NOTE }));
+  await page.reload();
+  must((await page.locator("li", { hasText: NOTE }).count()) === 1, "the comment is stored once");
 
   // 5. the student
   await login(STUDENT.user, "/me");

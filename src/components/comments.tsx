@@ -1,6 +1,7 @@
 import type { Comment } from "@/lib/comments";
 import { MAX_COMMENT } from "@/lib/comments";
 import { Card, fmtDateTime } from "./ui";
+import { Submit } from "./submit";
 
 /** Comments from the instructors of one course to one learner. With `add` the viewer is an instructor and gets the form;
  *  with `read` the viewer is the learner and can mark a new comment as read. */
@@ -22,7 +23,7 @@ export function Comments({ list, viewerId, hidden, add, remove, read, error }: {
             <textarea id="comment-body" name="body" rows={3} required maxLength={MAX_COMMENT}
               placeholder="เช่น รอบนี้พลาดเรื่องไหน และควรฝึกอะไรก่อนเรียนครั้งหน้า"
               className="w-full rounded-lg border border-field bg-surface p-2 text-sm" />
-            <button className="justify-self-start rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">ส่งความเห็น</button>
+            <Submit className="justify-self-start rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">ส่งความเห็น</Submit>
           </form>
         )}
         {list.length === 0 ? <p className="text-sm text-muted">ยังไม่มีความเห็น</p> : (
@@ -47,7 +48,7 @@ export function Comments({ list, viewerId, hidden, add, remove, read, error }: {
                       <summary className="cursor-pointer text-bad" aria-label={`ลบความเห็นวันที่ ${fmtDateTime(c.created_at)}`}>ลบ…</summary>
                       <form action={remove} className="mt-1">
                         {fields}<input type="hidden" name="comment" value={c.id} />
-                        <button className="rounded border border-bad px-2 py-1 font-medium text-bad hover:bg-[#f8e0de]">ยืนยันลบความเห็นนี้</button>
+                        <Submit className="rounded border border-bad px-2 py-1 font-medium text-bad hover:bg-[#f8e0de]">ยืนยันลบความเห็นนี้</Submit>
                       </form>
                     </details>
                   )}

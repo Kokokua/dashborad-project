@@ -1,4 +1,5 @@
 import type { ResultRule } from "@/lib/scoring";
+import { Submit } from "./submit";
 
 const CHOICES = [
   { id: "grade", name: "A–F", note: "ระดับตามคะแนนรวมของรอบ" },
@@ -31,7 +32,7 @@ export function ResultFormatForm({ courseId, rule, action }: { courseId: number;
             className="w-20 rounded border border-field bg-surface px-2 py-1 text-right tabular" /> คะแนน
         </label>
         <div className="flex flex-wrap items-center gap-3">
-          <button className="rounded-lg bg-accent px-4 py-1.5 font-medium text-white hover:opacity-90">บันทึกรูปแบบผล</button>
+          <Submit className="rounded-lg bg-accent px-4 py-1.5 font-medium text-white hover:opacity-90">บันทึกรูปแบบผล</Submit>
           <span className="text-xs text-muted">เปลี่ยนเฉพาะการแสดงผล คะแนนไม่เปลี่ยน</span>
         </div>
       </form>
