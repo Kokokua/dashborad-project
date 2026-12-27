@@ -76,7 +76,7 @@ export async function saveCriteria(db: Q, o: { user: User; gameId: string; form:
     await db.query("delete from topic_competency where topic_id = $1", [t.id]);
   }
   for (const m of v.mappings) await db.query("insert into topic_competency (topic_id, competency_id, weight) values ($1, $2, $3)", [m.topicId, m.competencyId, m.weight]);
-  await db.query("insert into criteria_change (game_id, user_id, reason, changes) values ($1, $2, $3, $4)", [o.gameId, o.user.id, reason, JSON.stringify(changes)]);
+  await db.query("insert into criteria_change (game_id, user_id, reason, changes, changed_at) values ($1, $2, $3, $4, clock_timestamp())", [o.gameId, o.user.id, reason, JSON.stringify(changes)]);
   await rescoreGame(db, o.gameId);
   return null;
 }

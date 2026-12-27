@@ -11,14 +11,15 @@ type Q = Pick<PGlite, "query">;
 z.config(th()); // the reasons are read by game teams and staff: on the API and in the log, for events and templates
 
 // What Postgres cannot store must be refused here: an error would answer 500, and the game would send the same event for ever.
-const Text = z.string().min(1).max(100).refine((s) => !s.includes("\u0000"), "มีตัวอักษรที่เก็บไม่ได้");
+const Text = z.string().min(1).max(100).refine((s) => !/[\u0000\p{Surrogate}]/u.test(s), "มีตัวอักษรที่เก็บไม่ได้");
 export const EventSchema = z.object({
   participant: z.object({ student_code: Text }),
   activity: Text,
-  attempt: z.uuid(),
+  attempt: z.uuid().toLowerCase(), // Swift writes A-F; the database gives back a-f
   event: z.enum(["attempt_started", "topic_completed", "attempt_completed"]),
   event_id: Text, // required (D-48, P-1/T-4): makes every retry safe
-  occurred_at: z.iso.datetime({ offset: true }).refine((s) => Date.parse(s) >= 0, "ต้องเป็นปี 1970 ขึ้นไป"),
+  occurred_at: z.iso.datetime({ offset: true }).refine((s) => Date.parse(s) >= 0, "ต้องเป็นปี 1970 ขึ้นไป")
+    .transform((s) => new Date(s).toISOString()), // Postgres refuses offsets of 16 hours and more
   payload: z.record(z.string(), z.unknown()).default({}),
 });
 export type GameEvent = z.infer<typeof EventSchema>;
@@ -94,11 +95,13 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   const code = typeof e.payload.topic === "string" ? e.payload.topic.replaceAll("\u0000", "?") : "";
   // Pseudonymize: the student code is used only to look up the pseudonym and is never stored with play data.
   // The lock on the game waits for a change of the criteria that is being saved, so no round is scored with the old ones after it.
+  // The lock on the attempt id takes the events of one round one at a time, also before the round has a row that could be locked.
   const known = (await db.query<{ activity: number | null; participant: string | null; topic: number | null }>(
     `select (select a.id from activity a where a.game_id = g.id and a.code = $2) as activity,
             (select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = $3 and u.role = 'student') as participant,
-            (select t.id from topic t where t.game_id = g.id and t.code = $4 and t.metric is not null) as topic
-     from game g where g.id = $1 for share of g`, [gameId, e.activity, e.participant.student_code, code])).rows[0];
+            (select t.id from topic t where t.game_id = g.id and t.code = $4 and t.metric is not null) as topic,
+            pg_advisory_xact_lock(hashtextextended($5, 0))
+     from game g where g.id = $1 for share of g`, [gameId, e.activity, e.participant.student_code, code, e.attempt])).rows[0];
   if (!known?.activity) return reject(`ไม่พบ activity "${e.activity}" ของเกมนี้`, e.event);
   if (!known.participant) return reject("ไม่พบผู้เรียนในระบบ (ยังไม่ได้ลงทะเบียน)", e.event);
 
@@ -118,16 +121,15 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   }
 
   // validate everything before writing, so a rejected event leaves no half-created attempt
-  // (the row stays locked, so on a shared database two late events of one round are scored one after the other)
   const existing = (await db.query<{ participant_id: string; status: string; game_id: string; completed_at: string | null }>(
-    `select a.participant_id, a.status, ac.game_id, a.completed_at from attempt a join activity ac on ac.id = a.activity_id where a.id = $1 for update of a`,
+    `select a.participant_id, a.status, ac.game_id, a.completed_at from attempt a join activity ac on ac.id = a.activity_id where a.id = $1`,
     [e.attempt])).rows[0];
   if (existing && existing.game_id !== gameId) return reject("attempt นี้เป็นของเกมอื่น", e.event);
   if (existing && existing.participant_id !== known.participant) return reject("attempt นี้เป็นของผู้เรียนคนอื่น", e.event);
   // An attempt that is not completed stays open: a game that lets players stop and come back later keeps
   // sending events with the same attempt id, and the round is scored only when attempt_completed arrives.
   // An event held up on the way (a retry after a lost connection) still counts when it happened before the end: the round is scored
-  // again from the times of the events, so the order of arrival never changes a score. Without this the topic would silently be 0.
+  // again from the times of the events, so a delay on the way never changes a score. Without this the topic would silently be 0.
   const late = existing?.status === "completed" && e.event !== "attempt_completed" && Date.parse(e.occurred_at) <= new Date(existing.completed_at!).getTime();
   if (existing?.status === "completed" && !late) return reject("attempt นี้จบไปแล้ว", e.event);
   let note = late ? "มาถึงหลังจบรอบ คิดคะแนนใหม่แล้ว" : undefined;
@@ -144,7 +146,7 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   const { topic, value, duration_sec } = e.payload;
   const kept = e.event === "topic_completed" ? { topic, value } : e.event === "attempt_completed" && typeof duration_sec === "number" ? { duration_sec } : {};
   await db.query(
-    "insert into event (attempt_id, type, event_id, occurred_at, payload, received_at) values ($1, $2, $3, $4, $5, coalesce($6::timestamptz, now()))",
+    "insert into event (attempt_id, type, event_id, occurred_at, payload, received_at) values ($1, $2, $3, $4, $5, coalesce($6::timestamptz, clock_timestamp()))",
     [e.attempt, e.event, e.event_id, e.occurred_at, JSON.stringify(kept), receivedAt ?? null]);
 
   if (e.event === "attempt_completed") {

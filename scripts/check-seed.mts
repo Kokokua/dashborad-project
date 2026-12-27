@@ -300,10 +300,18 @@ console.log("ok: a topic given as an array is refused");
 
 // what Postgres cannot store must be refused: an error answers 500, and the game would send the same event for ever
 const storable = { participant: { student_code: "679990121" }, activity: "spot_the_scam:main", attempt: crypto.randomUUID(), event: "topic_completed", event_id: "nul", occurred_at: new Date().toISOString(), payload: { topic: "sms_bank", value: 1 } };
-for (const odd of [{ participant: { student_code: "6\u0000" } }, { activity: "a\u0000" }, { event_id: "a\u0000" }, { payload: { topic: "a\u0000", value: 1 } }, { occurred_at: "0000-01-01T00:00:00Z" }]) {
+for (const odd of [{ participant: { student_code: "6\u0000" } }, { activity: "a\u0000" }, { event_id: "a\u0000" }, { event_id: "a\ud800" }, { payload: { topic: "a\u0000", value: 1 } }, { occurred_at: "0000-01-01T00:00:00Z" }]) {
   if ((await ingestEvent(db, "spot_the_scam", { ...storable, ...odd })).ok) throw new Error(`accepted: ${JSON.stringify(odd)}`);
 }
-console.log("ok: characters and dates that Postgres cannot store are refused with a reason");
+// a phone may write the attempt id in capitals, and a clock may carry an offset that Postgres does not know
+const capitals = crypto.randomUUID().toUpperCase();
+for (const event of ["attempt_started", "topic_completed", "attempt_completed"]) {
+  const r = await ingestEvent(db, "spot_the_scam", { ...storable, attempt: capitals, event, event_id: event, occurred_at: "2026-12-20T03:00:00+23:00" });
+  if (!r.ok) throw new Error(`refused: ${r.reason}`);
+}
+if ((await q(`select 1 from attempt_result where attempt_id = '${capitals}'`)).length !== 1) throw new Error("a round with a capital attempt id has no score");
+await q(`delete from attempt where id = '${capitals}'`);
+console.log("ok: characters and dates that Postgres cannot store are refused with a reason; capital ids and odd offsets are stored");
 
 // P-27: best and average in the overview/CSV and the "all rounds" CSV agree with the student page (this game's rounds only)
 const { courseRounds } = await import("../src/lib/queries");

@@ -141,6 +141,7 @@ export async function resetDemoGameFramework(db: Q, gameId: string): Promise<{ o
   if (gameId !== "spot_the_scam") {
     return { ok: false, error: "อนุญาตให้รีเซ็ตโหมดเดโมเฉพาะเกม spot_the_scam เท่านั้น" };
   }
+  await db.query("update game set status = 'not_connected', api_key_hash = null, api_key_hint = null where id = $1", [gameId]); // first: it waits for events on their way in
   await db.query("delete from learning_outcome where game_id = $1", [gameId]); // drafts and confirmed ones: their topics go too
   await db.query("delete from criteria_change where game_id = $1", [gameId]); // it names topics that are gone after the reset
   await db.query("delete from phase where game_id = $1", [gameId]);
@@ -148,6 +149,5 @@ export async function resetDemoGameFramework(db: Q, gameId: string): Promise<{ o
   await db.query("delete from grade_scale where game_id = $1", [gameId]);
   await db.query("delete from activity where game_id = $1", [gameId]);
   await db.query("delete from ingest_log where game_id = $1", [gameId]);
-  await db.query("update game set status = 'not_connected', api_key_hash = null, api_key_hint = null where id = $1", [gameId]);
   return { ok: true };
 }
