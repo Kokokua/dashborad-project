@@ -74,6 +74,18 @@ if (!dry.ok || !dry.dryRun || dry.summary.topics !== 7 || dry.summary.skills !==
   throw new Error(`dry run wrong or it wrote rows: ${JSON.stringify({ dry, beforeDry, after: await countFor() })}`);
 }
 console.log(`ok: checking a template first writes nothing and reports ${dry.summary.phases} phases, ${dry.summary.topics} topics, ${dry.summary.skills} skills, ${dry.summary.links} links`);
+// what the import cannot store, or would silently leave out, is already found by the check
+const [ph, sample] = [tpl.phases[0], tpl.phases[0].topics[0]];
+const withTopic = (x: object) => ({ ...tpl, phases: [{ ...ph, topics: [...ph.topics, x] }, ...tpl.phases.slice(1)] });
+const nested = (code: string, children?: object[]) => (children ? { code, name: code, children } : { ...sample, code });
+for (const [what, t] of Object.entries({
+  "phase twice": { ...tpl, phases: [...tpl.phases, { ...ph, topics: [nested("other")] }] }, "activity twice": { ...tpl, activities: [tpl.activities[0], tpl.activities[0]] },
+  "grade twice": { ...tpl, grade_scale: [{ grade: "A", min: 80 }, { grade: "A", min: 0 }] }, "skill twice": { ...tpl, mapping: { ...tpl.mapping, [sample.code]: ["x", "x"].map(() => tpl.competencies[0].code) } },
+  "a misspelt field": withTopic({ ...nested("other"), wieght: 2 }), "three levels": withTopic(nested("a", [nested("b", [nested("c")])])), "a NUL": { ...tpl, game: { ...tpl.game, name: "a\u0000" } },
+})) if ((await importFramework(db, t, { dryRun: true })).ok) throw new Error(`the check accepted a template with ${what}`);
+const loose = await importFramework(db, { ...withTopic(nested("other")), competencies: [...tpl.competencies, { code: "lonely", name: "lonely" }] }, { dryRun: true });
+if (dry.summary.warnings.length || !loose.ok || loose.summary.warnings.length !== 2) throw new Error("a topic without a skill, or a skill without a topic, should give a warning and nothing else");
+console.log("ok: the check finds repeated codes, misspelt fields and a third level, and warns about topics and skills that are not connected");
 const imp = await importFramework(db, tpl);
 if (!imp.ok) throw new Error("template import failed: " + imp.errors.join("; "));
 const again = await importFramework(db, tpl);

@@ -8,10 +8,12 @@ type Q = Pick<PGlite, "query">;
 type TopicT = { code: string; name: string; metric?: "retry" | "move"; min?: number; max?: number; weight?: number; children?: TopicT[] };
 
 const Code = z.string().regex(/^[a-z0-9_:]+$/, "ใช้ได้เฉพาะ a-z, 0-9, _ และ :");
+const Name = z.string().trim().min(1).max(300);
+// strict: a misspelt "wieght" would otherwise be left out without a word, and every score would be different
 const Topic: z.ZodType<TopicT> = z.lazy(() =>
-  z.object({
+  z.strictObject({
     code: Code,
-    name: z.string().min(1),
+    name: Name,
     metric: z.enum(["retry", "move"]).optional(),
     min: z.number().min(0).optional(),
     max: z.number().min(0).optional(),
@@ -21,14 +23,15 @@ const Topic: z.ZodType<TopicT> = z.lazy(() =>
     message: "หัวข้อย่อยต้องมี metric และ min < max ส่วนหัวข้อที่มี children ต้องไม่มี metric",
   }));
 
-export const FrameworkTemplate = z.object({
-  game: z.object({ id: Code, name: z.string().min(1), description: z.string().default("") }),
-  activities: z.array(z.object({ code: Code, name: z.string().min(1) })).min(1),
-  phases: z.array(z.object({ code: Code, name: z.string().min(1), topics: z.array(Topic).min(1) })).min(1),
+export const FrameworkTemplate = z.strictObject({
+  _note: z.string().optional(), // for the people who read the file
+  game: z.strictObject({ id: Code, name: Name, description: z.string().default("") }),
+  activities: z.array(z.strictObject({ code: Code, name: Name })).min(1),
+  phases: z.array(z.strictObject({ code: Code, name: Name, topics: z.array(Topic).min(1) })).min(1),
   /** the game's own skills (D-28): codes are unique within the game */
-  competencies: z.array(z.object({
+  competencies: z.array(z.strictObject({
     code: Code,
-    name: z.string().min(1),
+    name: Name,
     short_name: z.string().optional(),
     name_en: z.string().optional(),
     description: z.string().optional(),
@@ -37,22 +40,23 @@ export const FrameworkTemplate = z.object({
   /** topic code -> codes from `competencies` */
   mapping: z.record(z.string(), z.array(z.string()).min(1)),
   /** learning outcomes proposed by the game team: drafts that an instructor confirms per course */
-  suggested_outcomes: z.array(z.object({
-    name: z.string().trim().min(1).max(300),
+  suggested_outcomes: z.array(z.strictObject({
+    name: Name,
     topics: z.array(z.string()).min(1),
   })).max(30).default([]),
-  grade_scale: z.array(z.object({ grade: z.string().min(1), min: z.number() })).default([
+  grade_scale: z.array(z.strictObject({ grade: z.string().trim().min(1).max(10), min: z.number().min(0).max(100) })).min(1).default([
     { grade: "A", min: 80 }, { grade: "B", min: 70 }, { grade: "C", min: 60 }, { grade: "D", min: 50 }, { grade: "F", min: 0 },
   ]),
 });
 export type FrameworkTemplateT = z.input<typeof FrameworkTemplate>;
 
-export type ImportSummary = { phases: number; topics: number; leaves: number; skills: number; links: number; outcomes: number };
+export type ImportSummary = { phases: number; topics: number; leaves: number; skills: number; links: number; outcomes: number; warnings: string[] };
 export type ImportResult = { ok: true; gameId: string; topics: number; summary: ImportSummary; dryRun: boolean } | { ok: false; errors: string[] };
 
 /** Validates first and writes nothing unless the whole template is valid. Run inside a transaction.
  *  `dryRun` ("check before adding", R6-9) stops after the checks, which only read. */
 export async function importFramework(db: Q, input: unknown, opts: { dryRun?: boolean } = {}): Promise<ImportResult> {
+  if (/\\u(0000|d[89a-f])/.test(JSON.stringify(input))) return { ok: false, errors: ["มีตัวอักษรที่เก็บไม่ได้ในไฟล์ (NUL หรือตัวอักษรที่ขาดครึ่ง)"] };
   const parsed = FrameworkTemplate.safeParse(input);
   if (!parsed.success) {
     return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`) };
@@ -64,17 +68,24 @@ export async function importFramework(db: Q, input: unknown, opts: { dryRun?: bo
   let leaves = 0;
   const walk = (x: TopicT) => { codes.push(x.code); if (!x.children?.length) leaves++; x.children?.forEach(walk); };
   t.phases.forEach((p) => p.topics.forEach(walk));
-  const dup = codes.filter((c, i) => codes.indexOf(c) !== i);
-  if (dup.length) errors.push(`รหัสหัวข้อซ้ำ: ${[...new Set(dup)].join(", ")}`);
+  const noRepeat = (what: string, list: string[]) => {
+    const dup = list.filter((c, i) => list.indexOf(c) !== i);
+    if (dup.length) errors.push(`${what}ซ้ำ: ${[...new Set(dup)].join(", ")}`);
+  };
+  noRepeat("รหัสหัวข้อ", codes);
+  noRepeat("รหัสช่วงในเกม", t.phases.map((p) => p.code));
+  noRepeat("รหัสกิจกรรม", t.activities.map((a) => a.code));
+  noRepeat("ระดับผลใน grade_scale ", t.grade_scale.map((g) => g.grade));
 
   const compCodes = t.competencies.map((c) => c.code);
-  const dupComp = compCodes.filter((c, i) => compCodes.indexOf(c) !== i);
-  if (dupComp.length) errors.push(`รหัสทักษะซ้ำ: ${[...new Set(dupComp)].join(", ")}`);
+  noRepeat("รหัสทักษะ", compCodes);
   for (const [topic, list] of Object.entries(t.mapping)) {
     if (!codes.includes(topic)) errors.push(`mapping อ้างถึงหัวข้อที่ไม่มี: ${topic}`);
+    noRepeat(`ทักษะใน mapping ของ ${topic} `, list);
     for (const c of list) if (!compCodes.includes(c)) errors.push(`mapping อ้างถึงทักษะที่ไม่ได้ประกาศใน competencies: ${c}`);
   }
-  const topLevel = new Set(t.phases.flatMap((p) => p.topics.map((x) => x.code)));
+  const top = t.phases.flatMap((p) => p.topics), topLevel = new Set(top.map((x) => x.code));
+  for (const x of top.flatMap((x) => x.children ?? [])) if (x.children?.length) errors.push(`${x.code}: หัวข้อซ้อนกันได้ 2 ชั้น (หัวข้อ และหัวข้อย่อย)`); // the pages show two
   for (const [i, o] of t.suggested_outcomes.entries()) {
     const bad = o.topics.filter((c) => !topLevel.has(c));
     if (bad.length) errors.push(`suggested_outcomes.${i}: ใช้ได้เฉพาะหัวข้อระดับบนสุดของเกมนี้ ไม่ใช่ ${bad.join(", ")}`);
@@ -84,8 +95,15 @@ export async function importFramework(db: Q, input: unknown, opts: { dryRun?: bo
   const takenActs = (await db.query<{ code: string }>("select code from activity where code = any($1::text[])", [t.activities.map((a) => a.code)])).rows;
   if (takenActs.length) errors.push(`activity ซ้ำกับที่มีอยู่: ${takenActs.map((a) => a.code).join(", ")}`);
   if (errors.length) return { ok: false, errors };
+  // allowed, because staff can still change the mapping, but usually forgotten
+  const mapped = new Set(Object.keys(t.mapping)), used = new Set(Object.values(t.mapping).flat());
+  const noSkill = top.filter((x) => ![x, ...(x.children ?? [])].some((y) => mapped.has(y.code))), noTopic = t.competencies.filter((c) => !used.has(c.code));
+  const warnings = [
+    ...(noSkill.length ? [`หัวข้อที่ยังไม่ผูกกับทักษะ มีผลแค่คะแนนรวม: ${noSkill.map((x) => x.name).join(", ")}`] : []),
+    ...(noTopic.length ? [`ทักษะที่ไม่มีหัวข้อ จะไม่มีคะแนนเลย: ${noTopic.map((c) => c.name).join(", ")}`] : []),
+  ];
   const summary = { phases: t.phases.length, topics: codes.length, leaves, skills: t.competencies.length,
-    links: Object.values(t.mapping).reduce((a, l) => a + l.length, 0), outcomes: t.suggested_outcomes.length };
+    links: Object.values(t.mapping).reduce((a, l) => a + l.length, 0), outcomes: t.suggested_outcomes.length, warnings };
   if (opts.dryRun) return { ok: true, gameId: t.game.id, topics: codes.length, summary, dryRun: true };
 
   // A placeholder row may already exist (e.g. "ยังไม่เชื่อมต่อ" games); keep its status and key.

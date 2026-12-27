@@ -23,6 +23,7 @@ export function ImportGame({ example, scamExample }: { example: string; scamExam
             {r.summary.phases} ช่วงในเกม · {r.summary.topics} หัวข้อ ({r.summary.leaves} หัวข้อย่อยที่มีเกณฑ์) · {r.summary.skills} ทักษะ ·
             ผูกหัวข้อเข้าทักษะ {r.summary.links} คู่ · เสนอ learning outcome {r.summary.outcomes} ข้อ
           </p>
+          {r.summary.warnings.map((w) => <p key={w} className="font-medium text-warn">ตรวจดูอีกครั้ง: {w}</p>)}
           <p className="text-xs">
             {r.dryRun ? "ถ้าถูกต้องแล้ว กด \"เพิ่มเกม\" เพื่อบันทึกจริง"
               : "ขั้นต่อไป: ออก API key ให้ทีมเกมในตารางเกมด้านบน แล้วผู้สอนเลือกเกมนี้ในหน้าเกณฑ์เพื่อปรับได้"}
