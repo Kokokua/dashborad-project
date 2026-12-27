@@ -84,7 +84,7 @@ export function TrendChart({ points, lines }: { points: { label: string; total: 
   );
 }
 
-const GRADE_COLOR: Record<string, string> = { A: C.good, B: C.good, C: C.warn, D: C.bad, F: C.bad, S: C.good, U: C.bad };
+const GRADE_COLOR: Record<string, string> = { A: C.good, B: C.warn, C: C.warn, D: C.bad, F: C.bad, S: C.good, U: C.bad };
 
 type GradeStudent = { id: string; code: string; total: number | null };
 
@@ -101,7 +101,7 @@ export function GradeBars({ data, courseId }: { data: { grade: string; n: number
           <YAxis allowDecimals={false} tick={tick} />
           <Tooltip formatter={(v) => [`${v} คน (กดเพื่อดูรายชื่อ)`, "จำนวน"]} />
           <Bar dataKey="n" radius={[4, 4, 0, 0]} cursor="pointer" onClick={(_, i) => setSel(data[i]?.grade ?? null)}>
-            {data.map((d) => <Cell key={d.grade} fill={GRADE_COLOR[d.grade] ?? C.accent} fillOpacity={sel && sel !== d.grade ? 0.35 : 1} />)}
+            {data.map((d) => <Cell key={d.grade} fill={GRADE_COLOR[d.grade[0]] ?? C.accent} fillOpacity={sel && sel !== d.grade ? 0.35 : 1} />)}
           </Bar>
         </BarChart>
       </ResponsiveContainer>
