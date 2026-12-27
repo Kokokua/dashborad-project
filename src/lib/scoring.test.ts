@@ -2,7 +2,7 @@
 // Run: pnpm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outcomeScore, passes, resultLabel, topicScore, gradeFor, scoreAttempt, practiceSkills, cohortVisible, MIN_COHORT, type TopicDef } from "./scoring";
+import { followUpReasons, outcomeScore, passes, resultLabel, topicScore, gradeFor, scoreAttempt, practiceSkills, cohortVisible, MIN_COHORT, type TopicDef } from "./scoring";
 
 test("practise list: only skills below their own target, weakest first, at most 3; empty when all targets are met", () => {
   const s = (id: number, score: number | null, target = 80) => ({ id, score, target });
@@ -110,4 +110,15 @@ test("each section shows a letter, S/U with its own pass mark, or the score only
   assert.equal(resultLabel(65, "C", { result_format: "su", pass_mark: 60 }), "S");
   assert.equal(resultLabel(65, "C", { result_format: "su", pass_mark: 70 }), "U");
   assert.equal(resultLabel(65, "C", { result_format: "score", pass_mark: 60 }), null);
+});
+
+test("follow-up list: low total, a real drop, one weak skill behind a good total, or no finished round", () => {
+  const s = (latest: number | null, previous: number | null, skills: (number | null)[] = [], attempts = 2) =>
+    followUpReasons({ attempts, latest, previous, skills: skills.map((score, i) => ({ name: ` ${i + 1}`, score })) });
+  assert.deepEqual(s(95, 100, [100, 90]), []); // one extra mistake in a short game is not a reason
+  assert.deepEqual(s(80, 90), ["ลดลง 10 คะแนน"]);
+  assert.deepEqual(s(86, 85, [100, 0, 90]), ["ทักษะ 2 0 คะแนน"]); // all three crisis events wrong still gives 86 in total
+  assert.deepEqual(s(70, null, [39.4, 20, 39.6]), ["ทักษะ 2 20 คะแนน และอีก 1 ทักษะ"]); // 39.6 is shown as 40
+  assert.deepEqual(s(null, null, [null], 0), ["ยังไม่เคยเล่นจบ"]);
+  assert.deepEqual(followUpReasons({ attempts: 1, latest: 65, previous: null, skills: [] }, 70), ["คะแนนล่าสุดต่ำกว่า 70"]); // pass mark of an S/U section
 });

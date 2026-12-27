@@ -129,6 +129,23 @@ export function practiceSkills<T extends { score: number | null; target: number 
   return skills.filter((s) => s.score != null && s.score < s.target).sort((a, b) => a.score! - b.score!).slice(0, max);
 }
 
+/** Who an instructor should look at first. Fixed rules, not a prediction; the values are drafts until the course instructor confirms them.
+ *  A drop counts from 10 points: in a short game one extra mistake already costs 5 to 8, so a smaller drop is usually chance.
+ *  One skill below 40 counts even when the total is good, because an average over many topics hides it. */
+export const FOLLOW_UP = { below: 60, drop: 10, skillBelow: 40 };
+export function followUpReasons(
+  s: { attempts: number; latest: number | null; previous: number | null; skills: { name: string; score: number | null }[] },
+  below = FOLLOW_UP.below,
+): string[] {
+  const out: string[] = [];
+  if (s.attempts === 0) out.push("ยังไม่เคยเล่นจบ");
+  if (s.latest != null && s.latest < below) out.push(`คะแนนล่าสุดต่ำกว่า ${below}`);
+  if (s.latest != null && s.previous != null && s.previous - s.latest >= FOLLOW_UP.drop) out.push(`ลดลง ${s.previous - s.latest} คะแนน`);
+  const weak = s.skills.filter((k) => k.score != null && Math.round(k.score) < FOLLOW_UP.skillBelow).sort((a, b) => a.score! - b.score!);
+  if (weak.length) out.push(`ทักษะ${weak[0].name} ${Math.round(weak[0].score!)} คะแนน${weak.length > 1 ? ` และอีก ${weak.length - 1} ทักษะ` : ""}`);
+  return out;
+}
+
 /** Privacy rule (Q6): students only see the cohort average when at least MIN_COHORT people have played. */
 export const MIN_COHORT = 5;
 export function cohortVisible(viewer: "student" | "instructor", playedInCohort: number) {
