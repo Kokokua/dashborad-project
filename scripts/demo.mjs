@@ -3,6 +3,7 @@
 // `pnpm demo --keep` keeps the data in .data/ between starts; delete that folder to go back to the sample data.
 import { spawn } from "node:child_process";
 
+process.env.DEMO_AUTH = "1"; // sign-in without real accounts, for this laptop only
 if (process.argv.includes("--keep")) process.env.DB_DIR ??= ".data/db";
 
 const run = (name, cmd) => {

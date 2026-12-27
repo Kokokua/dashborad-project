@@ -1,4 +1,5 @@
 import { loginAs, loginWithCmu } from "./actions";
+import { DEMO_AUTH } from "@/lib/db";
 import { DEMO_PIN, DEMO_PIN_IS_DEFAULT, safeNext } from "@/lib/auth";
 import { MockBadge, More } from "@/components/ui";
 import { loginChoices } from "@/lib/queries";
@@ -10,6 +11,12 @@ const ROLE_TEXT: Record<string, { title: string; desc: string }> = {
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
   const { error, next: nextParam } = await searchParams;
+  if (!DEMO_AUTH) return (
+    <main className="mx-auto max-w-4xl px-4 py-10">
+      <h1 className="text-3xl font-semibold">Skill Dashboard</h1>
+      <p className="mt-1 text-muted">ยังไม่เปิดให้เข้าสู่ระบบ</p>
+    </main>
+  );
   const next = safeNext(nextParam);
   const users = await loginChoices();
   const staff = users.filter((u) => u.role !== "student");

@@ -1,5 +1,5 @@
 // HTTP smoke test of a running dashboard (P-05): pages per role, CMU login, trace access, Event API, CSV.
-// Start the dashboard first (`pnpm start` or `pnpm demo`), then:  pnpm smoke [--url http://localhost:3000]
+// Start the dashboard first (`pnpm demo`; with `pnpm start` it checks that nobody can sign in), then:  pnpm smoke [--url http://localhost:3000]
 // Writes one round for 679990110 (an audience account) and 2 rejected rows in the admin ingest log;
 // run it before the audience plays, or restart the server afterwards to reset the data.
 const i = process.argv.indexOf("--url");
@@ -18,6 +18,24 @@ const get = (path: string, cookie = "") => fetch(URL + path, { redirect: "manual
 const cookieOf = (r: Response) => r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 /** demo-login cookie for a seeded user id: 1 admin, 2 อาจารย์ ก., 3 อาจารย์ ข., 6 = 679990003, 62 = 679990111 */
 const as = async (user: number) => cookieOf(await get(`/demo-login?user=${user}`));
+
+// ---------------------------------------------------------------- a server without DEMO_AUTH=1 (any host): the demo sign-in is closed
+const front = await (await get("/")).text();
+if (front.includes("ยังไม่เปิดให้เข้าสู่ระบบ")) {
+  check("no PIN and no shortcut on the front page", !front.includes("PIN") && !front.includes("<form"));
+  check("/demo-login gives no session", cookieOf(await get("/demo-login?user=1")) === "");
+  for (const path of ["/admin", "/admin/courses", "/instructor", "/instructor/export", "/roster", "/requests", "/me"]) {
+    const statuses = await Promise.all([1, 2, 6].map(async (u) => (await get(path, `demo_user=${u}`)).status));
+    check(`${path} with a typed cookie is refused`, statuses.every((s) => [303, 307, 401, 403].includes(s)), statuses.join());
+  }
+  for (const key of [KEY, "demo-anest-sim-key-0001"]) {
+    const r = await fetch(`${URL}/api/v1/events`, { method: "POST", headers: { "x-api-key": key }, body: "{}" });
+    check(`the known key ${key} is refused`, r.status === 401, String(r.status));
+  }
+  console.log(`
+closed server: ${passed} passed, ${failures.length} failed`);
+  process.exit(failures.length ? 1 : 0);
+}
 
 // ---------------------------------------------------------------- pages per role
 check("GET / 200", (await get("/")).status === 200);

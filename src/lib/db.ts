@@ -12,6 +12,10 @@ export type Db = PGlite;
 
 const g = globalThis as unknown as { __skillDb?: Promise<Db> };
 
+/** The sign-in without real accounts: the PIN, the shortcuts, the cookie and the known game keys.
+ *  `pnpm demo` and `pnpm dev` turn it on. A server that does not set DEMO_AUTH=1 lets nobody in. */
+export const DEMO_AUTH = process.env.DEMO_AUTH === "1" || process.env.NODE_ENV === "development";
+
 // 0002_rls.sql is Supabase-only (auth schema); the prototype checks permissions in code instead.
 const MIGRATIONS = ["0001_schema.sql", "0003_competency_per_game.sql", "0004_outcomes_comments.sql", "0005_outcome_pass_mark.sql",
   "0006_result_format.sql", "0007_comment_read.sql", "0008_criteria_change.sql",
@@ -38,6 +42,7 @@ export async function openDb(dir?: string): Promise<Db> {
   if ((await db.query("select 1 from app_user limit 1")).rows.length) console.log(`[db] opened ${dir}, data kept from last time`);
   else {
     await seedDatabase(db);
+    if (!DEMO_AUTH) await db.query("update game set status = 'not_connected', api_key_hash = null, api_key_hint = null"); // the keys are in the code
     console.log(`[db] PGlite ready, mock data seeded in ${Date.now() - t0} ms`);
   }
   return db;

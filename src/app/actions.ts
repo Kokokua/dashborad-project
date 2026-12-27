@@ -1,10 +1,11 @@
 "use server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { one } from "@/lib/db";
+import { DEMO_AUTH, one } from "@/lib/db";
 import { DEMO_PIN, SESSION_COOKIE, homeFor, safeNext, type Role } from "@/lib/auth";
 
 export async function loginAs(formData: FormData) {
+  if (!DEMO_AUTH) redirect("/");
   const id = Number(formData.get("user_id"));
   const u = Number.isInteger(id) ? await one<{ id: number; role: Role }>("select id, role from app_user where id = $1", [id]) : undefined;
   if (!u) redirect("/?error=1");
@@ -14,6 +15,7 @@ export async function loginAs(formData: FormData) {
 
 /** Mock "CMU Account" login (R-30): student code or CMU e-mail + the shared demo PIN. No register page. */
 export async function loginWithCmu(formData: FormData) {
+  if (!DEMO_AUTH) redirect("/");
   const account = String(formData.get("account") ?? "").trim().toLowerCase();
   const pin = String(formData.get("pin") ?? "");
   const next = safeNext(formData.get("next"));
