@@ -520,6 +520,14 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   console.log("ok: criteria changes need the right and a reason; the history has who, why, before and after; scores follow");
 
   need((await commentsFor(db, s3, anes1)).length === 1 && (await commentsFor(db, s3, ge1)).length === 0, "a comment belongs to one course");
+  {
+    const { afterComment, latestComments } = await import("../src/lib/comments");
+    const [here, there] = [await latestComments(db, anes1), await latestComments(db, ge1)];
+    need(here.has(s3) && !there.has(s3), "the follow-up list knows the last comment of its own section only");
+    const [at, before, after] = ["2026-12-20T10:00:00Z", "2026-12-19T10:00:00Z", "2026-12-21T10:00:00Z"];
+    need(afterComment({ created_at: at, read_at: null }, before) === "ยังไม่อ่าน" && afterComment({ created_at: at, read_at: after }, before) === "อ่านแล้ว"
+      && afterComment({ created_at: at, read_at: null }, after) === "เล่นอีกรอบแล้ว" && afterComment({ created_at: at, read_at: null }, null) === "ยังไม่อ่าน", "status after a comment");
+  }
   need((await addComment(db, { userId: insB, courseId: anes1, participantId: s3, body: "x" })) !== null, "only an instructor of the course can comment");
   need((await addComment(db, { userId: insA, courseId: anes1, participantId: s30, body: "x" })) !== null, "only to a student of that section");
   need((await addComment(db, { userId: insB, courseId: anes2, participantId: s30, body: "  " })) !== null

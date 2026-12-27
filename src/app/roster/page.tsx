@@ -77,7 +77,7 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
 
         <Card className="lg:col-span-3" title={`ใน section นี้ ${students.length} คน`} sub="ถอนแล้วนักศึกษาจะไม่เห็นวิชานี้ แต่ผลการเล่นไม่ถูกลบ">
           {students.length === 0 ? <p className="text-sm text-muted">ยังไม่มีนักศึกษา</p> : (
-            <ul className="grid">
+            <ul className="grid max-h-[40rem] overflow-y-auto pr-1 print:max-h-none print:overflow-visible">
               {students.map((s) => (
                 <li key={s.student_code} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-sm">
                   <span className="min-w-0"><span className="font-medium tabular">{s.student_code}</span> <span className="break-words text-muted">{s.display_name}</span></span>

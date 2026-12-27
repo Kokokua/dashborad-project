@@ -38,6 +38,18 @@ export const unreadComments = async (db: Q, participantId: string) =>
     "select course_id, count(*)::int as n from comment where participant_id = $1 and read_at is null group by course_id", [participantId]))
     .rows.map((r) => [r.course_id, r.n]));
 
+export interface LastComment { participant_id: string; created_at: string; read_at: string | null }
+
+/** The newest comment to each learner of one course. */
+export const latestComments = async (db: Q, courseId: number) =>
+  new Map((await db.query<LastComment>(
+    "select distinct on (participant_id) participant_id, created_at, read_at from comment where course_id = $1 order by participant_id, created_at desc, id desc", [courseId]))
+    .rows.map((r) => [r.participant_id, r]));
+
+/** What happened after the comment, so an instructor sees who is still waiting for help. */
+export const afterComment = (c: Pick<LastComment, "created_at" | "read_at">, lastPlayed: string | null) =>
+  lastPlayed && new Date(lastPlayed) > new Date(c.created_at) ? "เล่นอีกรอบแล้ว" : c.read_at ? "อ่านแล้ว" : "ยังไม่อ่าน";
+
 /** Newest first. The caller has already checked that the viewer is this learner or teaches this course. */
 export const commentsFor = async (db: Q, participantId: string, courseId: number) =>
   (await db.query<Comment>(

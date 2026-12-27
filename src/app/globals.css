@@ -80,3 +80,8 @@ h1, h2, h3 {
   main { max-width: none !important; padding: 0 !important; }
   section { break-inside: avoid; }
 }
+
+/* a folded list is still printed in full */
+@media print {
+  .print-open::details-content { content-visibility: visible; block-size: auto; }
+}
