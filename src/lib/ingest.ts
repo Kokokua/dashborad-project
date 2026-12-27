@@ -2,10 +2,13 @@
 // The same function serves the HTTP API and the mock seed, so the demo data exercises the real path.
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { th } from "zod/locales";
 import type { PGlite } from "@electric-sql/pglite";
 import { scoreAttempt, type GradeStep, type MappingDef, type TopicDef } from "./scoring";
 
 type Q = Pick<PGlite, "query">;
+
+z.config(th()); // the reasons are read by game teams and staff: on the API and in the log, for events and templates
 
 export const EventSchema = z.object({
   participant: z.object({ student_code: z.string().min(1) }),
