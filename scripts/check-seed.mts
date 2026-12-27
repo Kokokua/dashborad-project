@@ -497,6 +497,18 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await totals()) !== before, "every completed round is scored again");
   need((await saveC(uA, { [`max_${npo.id}`]: String(npo.max) }, "กลับค่าเดิม")) === null && (await totals()) === before, "an instructor with the right can set it back, and the scores return");
   need((await criteriaHistory(db, "anest_sim")).length === 2, "both changes are kept");
+  // who is told that scores were calculated again
+  const { recentRescore } = await import("../src/lib/criteria");
+  const told = async (of: "participant" | "course", id: string | number) => (await recentRescore(db, "anest_sim", of, id))?.reason;
+  const [player, empty] = [(await q("select participant_id as id from attempt a join activity ac on ac.id = a.activity_id where ac.game_id = 'anest_sim' and a.status = 'completed' limit 1"))[0] as { id: string },
+    (await q("insert into course (code, name, section, term, game_id) values ('NEWS', 'x', '1', '2/2569', 'anest_sim') returning id"))[0] as { id: number }];
+  need((await told("participant", player.id)) === "กลับค่าเดิม" && (await told("course", 1)) === "กลับค่าเดิม" && (await told("course", empty.id)) === undefined, "the learner and the section with older rounds are told, an empty section is not");
+  await q("update criteria_change set changed_at = now() - interval '15 days'");
+  need((await told("course", 1)) === undefined, "after 14 days it is no longer news");
+  const skill = (await q("select id, target_score::float8 as t from competency where game_id = 'anest_sim' order by sort limit 1"))[0] as { id: number; t: number };
+  need((await saveC(staff2, { [`t_${skill.id}`]: String(skill.t - 5) }, "ลดเป้าหมาย")) === null && (await told("course", 1)) === undefined, "a new target moves no score, so nobody is told");
+  need((await saveC(staff2, { [`t_${skill.id}`]: String(skill.t) }, "กลับเป้าหมายเดิม")) === null, "target back");
+  await q(`delete from course where id = ${empty.id}`);
   const pid = async (code: string) => ((await q(`select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = '${code}'`))[0] as { id: string }).id;
   const [s3, s30] = [await pid("679990003"), await pid("679990030")]; // section 1 and section 2 of Anest
   // a round that ends without a single topic has no score: it must not hide the student's last scored round from the class pages

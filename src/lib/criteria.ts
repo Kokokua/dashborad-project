@@ -9,6 +9,7 @@ import { rescoreGame } from "./ingest";
 type Q = Pick<PGlite, "query">;
 
 export const MAX_REASON = 300;
+const TARGET = "เป้าหมาย "; // a skill's target moves no score
 export interface CriteriaTopic { id: number; phase_id: number; parent_id: number | null; code: string; name: string; metric: string | null; min: number | null; max: number | null; weight: number }
 export interface Change { what: string; from: string; to: string }
 export interface CriteriaChange { id: number; reason: string; changes: Change[]; changed_at: string; who: string; role: string }
@@ -54,7 +55,7 @@ export async function saveCriteria(db: Q, o: { user: User; gameId: string; form:
   const note = (what: string, from: number | null | undefined, to: number | null | undefined, unit = "") => {
     if ((from ?? null) !== (to ?? null)) changes.push({ what, from: from == null ? "–" : `${from}${unit}`, to: to == null ? "–" : `${to}${unit}` });
   };
-  for (const s of v.targets) note(`เป้าหมาย ${skills.find((x) => x.id === s.id)!.name}`, skills.find((x) => x.id === s.id)!.target, s.target);
+  for (const s of v.targets) note(`${TARGET}${skills.find((x) => x.id === s.id)!.name}`, skills.find((x) => x.id === s.id)!.target, s.target);
   const pct = (list: { topic: number; skill: number; weight: number }[]) => new Map(list.map((m) => [`${m.topic}:${m.skill}`, Math.round(m.weight * 100)]));
   const before = pct(mapping.map((m) => ({ topic: m.topic_id, skill: m.competency_id, weight: m.weight })));
   const after = pct(v.mappings.map((m) => ({ topic: m.topicId, skill: m.competencyId, weight: m.weight })));
@@ -80,3 +81,20 @@ export const criteriaHistory = async (db: Q, gameId: string, limit = 20) =>
   (await db.query<CriteriaChange>(
     `select h.id, h.reason, h.changes, h.changed_at, u.display_name as who, u.role
      from criteria_change h join app_user u on u.id = h.user_id where h.game_id = $1 order by h.changed_at desc, h.id desc limit $2`, [gameId, limit])).rows;
+
+const NEWS_DAYS = 14;
+const ROUNDS = {
+  attempt: "a.id = $2::uuid", participant: "a.participant_id = $2::uuid",
+  course: "a.participant_id in (select participant_id from enrollment where course_id = $2::int)",
+};
+/** The last change of the past 14 days that calculated these rounds again: one round, one learner's, or one section's.
+ *  Compared with the time the server received the round, not the clock of the game: nobody saw an old score of a round that came later. */
+export const recentRescore = async (db: Q, gameId: string, of: keyof typeof ROUNDS, id: string | number) =>
+  (await db.query<CriteriaChange>(
+    `select h.id, h.reason, h.changes, h.changed_at, u.display_name as who, u.role
+     from criteria_change h join app_user u on u.id = h.user_id
+     where h.game_id = $1 and h.changed_at > now() - interval '${NEWS_DAYS} days'
+       and exists (select 1 from jsonb_array_elements(h.changes) c where c->>'what' not like '${TARGET}%')
+       and exists (select 1 from event e join attempt a on a.id = e.attempt_id join activity ac on ac.id = a.activity_id
+                   where ac.game_id = h.game_id and e.type = 'attempt_completed' and e.received_at < h.changed_at and ${ROUNDS[of]})
+     order by h.changed_at desc, h.id desc limit 1`, [gameId, id])).rows[0];

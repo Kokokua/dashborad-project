@@ -62,11 +62,17 @@ try {
   await page.getByRole("button", { name: /^ยืนยัน LO นี้/ }).first().click(); await see(/ผ่าน 2 จาก 3 คน/);
   await page.goto(`${BASE}/instructor?game=circulatory_shock`); await page.getByRole("link", { name: /679990402/ }).first().click(); await see("แผนภาพทักษะ (spider chart)"); await see("ผลตาม Learning outcome (LO) ของรายวิชา");
 
+  // new criteria: the class page says who and why, the student's page only that the scores were calculated again
+  await page.goto(`${BASE}/instructor/framework?game=circulatory_shock`);
+  await page.getByLabel(/^max /).first().fill("2"); await page.getByLabel(/เหตุผลที่แก้/).fill("ทดสอบแจ้งเกณฑ์ใหม่"); await page.getByRole("button", { name: "บันทึกและคำนวณใหม่" }).click(); await see("บันทึกแล้ว และคำนวณ");
+  await page.goto(`${BASE}/instructor?game=circulatory_shock`); await see(/เกณฑ์ของเกมนี้แก้เมื่อ .*อาจารย์ ข\..*ทดสอบแจ้งเกณฑ์ใหม่/);
+
   // the student: own page and score trace
   await page.goto(BASE); await page.getByRole("button", { name: "เปลี่ยนผู้ใช้" }).click().catch(() => {}); await page.goto(BASE);
   await page.getByLabel("รหัสนักศึกษา หรืออีเมล CMU").fill("679990401"); await page.getByLabel("PIN").fill(PIN); await page.getByRole("button", { name: "เข้าสู่ระบบ" }).first().click();
   await see("ทักษะของฉัน"); await see("ทุกทักษะถึงเป้าหมายแล้ว"); await see("(ตัวอย่าง) ประเมินผู้ป่วยช็อกเบื้องต้นได้");
   must((await page.locator("main").innerText()).includes(GAME), "the student's page names the game");
+  must(/คะแนนของรอบก่อนหน้านั้นคิดใหม่ตามเกณฑ์ใหม่แล้ว/.test(await page.locator("main").innerText()) && !(await page.locator("main").innerText()).includes("ทดสอบแจ้งเกณฑ์ใหม่"), "the student is told about new criteria, without the reason");
   await page.getByRole("link", { name: /ดูที่มาของคะแนนรอบนี้/ }).click(); await see(/จบหัวข้อ .*จำแนกชนิดช็อก/);
 
   must(errors.length === 0, `page errors: ${errors.join(" | ")}`);

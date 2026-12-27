@@ -7,6 +7,7 @@ import { PASS_MARK, confirmedOutcomes, copyOutcomes, deleteOutcome, draftOutcome
 import { formId } from "@/lib/form";
 import { passes } from "@/lib/scoring";
 import { getPhases, instructorCourses, type Phase } from "@/lib/queries";
+import { CriteriaNote } from "@/components/criteria-note";
 import { Card, PageTitle, ScoreBar, Shell, fmt } from "@/components/ui";
 import { OutcomeCoverage } from "@/components/outcome-coverage";
 import { INSTRUCTOR_NAV } from "../nav";
@@ -72,6 +73,8 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
       {sp.saved && <p role="status" className="mb-4 rounded-md bg-[#e3f1e4] px-3 py-2 text-sm text-good">บันทึกแล้ว ผลตาม LO ของทุกคนใน section นี้คิดใหม่แล้ว</p>}
       {sp.error && <p role="alert" className="mb-4 rounded-md bg-[#f8e0de] px-3 py-2 text-sm text-bad">ไม่ได้บันทึก: {sp.error}</p>}
       {!canEdit && <p role="status" className="mb-4 rounded-md bg-[#fbeed6] px-3 py-2 text-sm text-warn">บัญชีนี้ดู LO ได้อย่างเดียว การยืนยันหรือแก้ไขต้องมีสิทธิ์แก้เกณฑ์</p>}
+
+      <CriteriaNote gameId={course.game_id} of="course" id={course.id} viewer="staff" />
 
       <ol className="mb-4 grid gap-2 text-sm sm:grid-cols-3">
         {["ทีมเกมเสนอว่าหัวข้อในเกมตรงกับ LO ไหน", "อาจารย์ตรวจ แก้ แล้วกดยืนยัน", "นักศึกษาเห็นผลตาม LO ที่ยืนยันแล้ว"].map((t, i) => (

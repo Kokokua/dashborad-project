@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SkillExplorer, TrendChart } from "./charts";
+import { CriteriaNote } from "./criteria-note";
 import { Card, GradeBadge, ScoreBar, Stat, band, fmt, fmtDate } from "./ui";
 import {
   MIN_COHORT, cohortVisible, getCompetencies, getMapping, getPhases, phaseScores, studentReport, type TopicScore,
@@ -89,6 +90,8 @@ export async function StudentReport({ participantId, courseId, viewer }: {
       .slice(0, 3);
 
   return (
+    <>
+    <CriteriaNote gameId={r.course.game_id} of="participant" id={participantId} viewer={viewer === "student" ? "student" : "staff"} />
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="คะแนนรอบล่าสุด" value={fmt(r.latest.total)} hint={<>
@@ -318,6 +321,7 @@ export async function StudentReport({ participantId, courseId, viewer }: {
         </div>
       </Card>
     </div>
+    </>
   );
 }
 

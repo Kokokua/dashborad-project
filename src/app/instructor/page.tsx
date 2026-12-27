@@ -10,6 +10,7 @@ import { FOLLOW_UP, followUpReasons } from "@/lib/scoring";
 import { courseOverview, getCompetencies, gradeLetters, instructorCourses, type StudentRow } from "@/lib/queries";
 import { Card, GradeBadge, PageTitle, ScoreBar, Shell, Stat, fmt, fmtDate } from "@/components/ui";
 import { GradeBars, SkillRadarSwitch } from "@/components/charts";
+import { CriteriaNote } from "@/components/criteria-note";
 import { Heatmap } from "@/components/heatmap";
 import { getPhases } from "@/lib/queries";
 import { ResultFormatForm } from "@/components/result-format";
@@ -133,6 +134,7 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
 
       {saved && <p role="status" className="mb-4 rounded-md bg-[#e3f1e4] px-3 py-2 text-sm text-good">บันทึกรูปแบบผลแล้ว นักศึกษาใน section นี้เห็นแบบใหม่ทันที</p>}
       {error && <p role="alert" className="mb-4 rounded-md bg-[#f8e0de] px-3 py-2 text-sm text-bad">ไม่ได้บันทึก: {error}</p>}
+      <CriteriaNote gameId={course.game_id} of="course" id={course.id} viewer="staff" />
       <ResultFormatForm key={course.id} courseId={course.id} rule={course} action={saveFormat} />
 
       <div className="grid gap-4">
