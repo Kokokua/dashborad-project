@@ -81,7 +81,7 @@ const nested = (code: string, children?: object[]) => (children ? { code, name: 
 for (const [what, t] of Object.entries({
   "phase twice": { ...tpl, phases: [...tpl.phases, { ...ph, topics: [nested("other")] }] }, "activity twice": { ...tpl, activities: [tpl.activities[0], tpl.activities[0]] },
   "grade twice": { ...tpl, grade_scale: [{ grade: "A", min: 80 }, { grade: "A", min: 0 }] }, "skill twice": { ...tpl, mapping: { ...tpl.mapping, [sample.code]: ["x", "x"].map(() => tpl.competencies[0].code) } },
-  "a misspelt field": withTopic({ ...nested("other"), wieght: 2 }), "three levels": withTopic(nested("a", [nested("b", [nested("c")])])), "a NUL": { ...tpl, game: { ...tpl.game, name: "a\u0000" } },
+  "a misspelt field": withTopic({ ...nested("other"), wieght: 2 }), "three levels": withTopic(nested("a", [nested("b", [nested("c")])])), "a weight that breaks the sums": withTopic({ ...nested("other"), weight: 1e307 }), "a code named __proto__": withTopic(nested("__proto__")), "a NUL": { ...tpl, game: { ...tpl.game, name: "a\u0000" } },
 })) if ((await importFramework(db, t, { dryRun: true })).ok) throw new Error(`the check accepted a template with ${what}`);
 const loose = await importFramework(db, { ...withTopic(nested("other")), competencies: [...tpl.competencies, { code: "lonely", name: "lonely" }] }, { dryRun: true });
 if (dry.summary.warnings.length || !loose.ok || loose.summary.warnings.length !== 2) throw new Error("a topic without a skill, or a skill without a topic, should give a warning and nothing else");
@@ -309,6 +309,13 @@ const arrTopic = await ingestEvent(db, "spot_the_scam", { participant: { student
   attempt: crypto.randomUUID(), event: "topic_completed", event_id: "arr-topic", occurred_at: new Date().toISOString(), payload: { topic: ["sms_bank"], value: 1 } });
 if (arrTopic.ok) throw new Error("a topic given as an array was accepted");
 console.log("ok: a topic given as an array is refused");
+
+// a value outside the range is kept (more mistakes are possible) but answered with a warning: a game may be sending points
+const outside = async (value: number) => ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990121" }, activity: "spot_the_scam:main",
+  attempt: crypto.randomUUID(), event: "topic_completed", event_id: "range", occurred_at: new Date().toISOString(), payload: { topic: "sms_bank", value } });
+const [far, edge] = [await outside(90), await outside(2)];
+if (!far.ok || !far.warning?.includes("0–2") || !edge.ok || edge.warning) throw new Error(`range warning wrong: ${JSON.stringify({ far, edge })}`);
+console.log("ok: a value outside the range is stored with a warning");
 
 // what Postgres cannot store must be refused: an error answers 500, and the game would send the same event for ever
 const storable = { participant: { student_code: "679990121" }, activity: "spot_the_scam:main", attempt: crypto.randomUUID(), event: "topic_completed", event_id: "nul", occurred_at: new Date().toISOString(), payload: { topic: "sms_bank", value: 1 } };

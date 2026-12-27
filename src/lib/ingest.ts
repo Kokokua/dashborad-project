@@ -25,7 +25,7 @@ export const EventSchema = z.object({
 export type GameEvent = z.infer<typeof EventSchema>;
 export const MAX_FUTURE_MS = 24 * 3600_000;
 
-export type IngestResult = { ok: true; duplicate?: boolean } | { ok: false; reason: string };
+export type IngestResult = { ok: true; duplicate?: boolean; warning?: string } | { ok: false; reason: string };
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -96,20 +96,24 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   // Pseudonymize: the student code is used only to look up the pseudonym and is never stored with play data.
   // The lock on the game waits for a change of the criteria that is being saved, so no round is scored with the old ones after it.
   // The lock on the attempt id takes the events of one round one at a time, also before the round has a row that could be locked.
-  const known = (await db.query<{ activity: number | null; participant: string | null; topic: number | null }>(
+  const known = (await db.query<{ activity: number | null; participant: string | null; topic: { min: number; max: number } | null }>(
     `select (select a.id from activity a where a.game_id = g.id and a.code = $2) as activity,
             (select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = $3 and u.role = 'student') as participant,
-            (select t.id from topic t where t.game_id = g.id and t.code = $4 and t.metric is not null) as topic,
+            (select json_build_object('min', t.min_value, 'max', t.max_value) from topic t where t.game_id = g.id and t.code = $4 and t.metric is not null) as topic,
             pg_advisory_xact_lock(hashtextextended($5, 0))
      from game g where g.id = $1 for share of g`, [gameId, e.activity, e.participant.student_code, code, e.attempt])).rows[0];
   if (!known?.activity) return reject(`ไม่พบ activity "${e.activity}" ของเกมนี้`, e.event);
   if (!known.participant) return reject("ไม่พบผู้เรียนในระบบ (ยังไม่ได้ลงทะเบียน)", e.event);
 
+  let warning: string | undefined;
   if (e.event === "topic_completed") {
     const value = e.payload.value;
     if (!known.topic) return reject(`ไม่พบหัวข้อ "${code}" (ต้องเป็นหัวข้อย่อยที่มีเกณฑ์)`, e.event);
     // a JSON number only: true, null, "3" or [3] would score as NaN or full marks when re-read later
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return reject("payload.value ต้องเป็นตัวเลข (number) ตั้งแต่ 0 ขึ้นไป", e.event);
+    // counted all the same, more mistakes than the range is possible; but a game that sends points (90 of 100) would get 0 every time
+    const { min, max } = known.topic;
+    if (value < min || value > max) warning = `${code} = ${value} อยู่นอกช่วง ${min}–${max} คิดเป็น ${value > max ? 0 : 100} คะแนน (ส่งจำนวนครั้ง ไม่ใช่คะแนน)`;
   }
 
   // A re-sent event (same event_id in the same attempt) is acknowledged but not stored twice,
@@ -153,8 +157,8 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
     await db.query("update attempt set status = 'completed', completed_at = $2 where id = $1", [e.attempt, e.occurred_at]);
     await scoreAttempts(db, gameId, [e.attempt]);
   } else if (late) await scoreAttempts(db, gameId, [e.attempt]);
-  await log(db, gameId, "accepted", e.event, note, receivedAt);
-  return { ok: true };
+  await log(db, gameId, "accepted", e.event, [note, warning].filter(Boolean).join(" · ") || undefined, receivedAt);
+  return { ok: true, ...(warning && { warning }) };
 }
 
 /** Scores rounds of one game from their stored events. One round or a thousand: the same few trips to the database. */
