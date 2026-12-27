@@ -113,7 +113,7 @@ export async function importResults(db: Q, o: { user: Pick<User, "id" | "role">;
       await db.query(
         `insert into event (attempt_id, type, event_id, occurred_at, payload)
          select $1, x.type, x.event_id, $2, x.payload from jsonb_to_recordset($3::jsonb) as x(type text, event_id text, payload jsonb)`, [r.id, r.at, JSON.stringify(events)]);
-      await scoreAttemptInDb(db, gameId, r.id);
+      await scoreAttemptInDb(db, gameId, r.id, fw);
       await db.query("insert into ingest_log (game_id, status, reason, event_type) values ($1, 'accepted', 'นำเข้าจาก CSV 1 รอบ', 'csv_import')", [gameId]);
     }
   }

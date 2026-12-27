@@ -33,23 +33,15 @@ export async function gameForApiKey(db: Q, apiKey: string | null): Promise<strin
   return r.rows[0]?.id ?? null;
 }
 
-// ---------- framework cache (cleared when instructors edit the framework) ----------
 interface Framework {
   topics: (TopicDef & { code: string })[];
   byCode: Map<string, TopicDef & { code: string }>;
   mapping: MappingDef[];
   scale: GradeStep[];
 }
-const cache = new Map<string, Framework>();
-let lookups = new WeakMap<object, Map<string, { id: number | string }>>();
-export const clearFrameworkCache = () => {
-  cache.clear();
-  lookups = new WeakMap();
-};
 
+/** Read again for every round. Kept in memory, a second server would go on scoring with the criteria from before a change. */
 export async function loadFramework(db: Q, gameId: string): Promise<Framework> {
-  const hit = cache.get(gameId);
-  if (hit) return hit;
   const topics = (await db.query<{
     id: number; parent_id: number | null; metric: "retry" | "move" | null;
     min_value: string | null; max_value: string | null; weight: string; code: string;
@@ -67,15 +59,15 @@ export async function loadFramework(db: Q, gameId: string): Promise<Framework> {
   const scale = (await db.query<{ grade: string; min_score: string }>(
     "select grade, min_score from grade_scale where game_id = $1", [gameId]))
     .rows.map((s) => ({ grade: s.grade, minScore: Number(s.min_score) }));
-  const fw = { topics, byCode: new Map(topics.map((t) => [t.code, t])), mapping, scale };
-  cache.set(gameId, fw);
-  return fw;
+  return { topics, byCode: new Map(topics.map((t) => [t.code, t])), mapping, scale };
 }
 
 // Small lookup caches: a game sends dozens of events per attempt for the same student and activity.
 // Only hits are cached (a student enrolled later is still found). Keyed per DB/transaction handle,
 // so a rolled-back transaction never leaks cached rows.
-// ponytail: no TTL; deleting a student needs a restart (fine for v0.1).
+// The API uses a new handle for each event, so only the seed and the checks reuse rows.
+let lookups = new WeakMap<object, Map<string, { id: number | string }>>();
+export const clearLookups = () => { lookups = new WeakMap(); };
 
 async function cached<T extends { id: number | string }>(db: Q, key: string, load: () => Promise<T | undefined>) {
   let m = lookups.get(db);
@@ -90,6 +82,10 @@ async function cached<T extends { id: number | string }>(db: Q, key: string, loa
 const lookupActivity = (db: Q, gameId: string, code: string) =>
   cached(db, `a:${gameId}:${code}`, async () =>
     (await db.query<{ id: number }>("select id from activity where code = $1 and game_id = $2", [code, gameId])).rows[0]);
+
+const lookupTopic = (db: Q, gameId: string, code: string) =>
+  cached(db, `t:${gameId}:${code}`, async () =>
+    (await db.query<{ id: number }>("select id from topic where game_id = $1 and code = $2 and metric is not null", [gameId, code])).rows[0]);
 
 const lookupParticipant = (db: Q, studentCode: string) =>
   cached(db, `p:${studentCode}`, async () =>
@@ -130,12 +126,10 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   if (!p) return reject("ไม่พบผู้เรียนในระบบ (ยังไม่ได้ลงทะเบียน)", e.event);
 
   if (e.event === "topic_completed") {
-    const fw = await loadFramework(db, gameId);
     // a string only: ["sms_bank"] would pass String() here but read back as '["sms_bank"]' when scoring
     const code = typeof e.payload.topic === "string" ? e.payload.topic : "";
-    const t = fw.byCode.get(code);
     const value = e.payload.value;
-    if (!t || t.metric == null) return reject(`ไม่พบหัวข้อ "${code}" (ต้องเป็นหัวข้อย่อยที่มีเกณฑ์)`, e.event);
+    if (!(await lookupTopic(db, gameId, code))) return reject(`ไม่พบหัวข้อ "${code}" (ต้องเป็นหัวข้อย่อยที่มีเกณฑ์)`, e.event);
     // a JSON number only: true, null, "3" or [3] would score as NaN or full marks when re-read later
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return reject("payload.value ต้องเป็นตัวเลข (number) ตั้งแต่ 0 ขึ้นไป", e.event);
   }
@@ -165,7 +159,7 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   if (!existing) {
     // kept, not refused: students may play before the roster is ready. Staff see why no instructor can find the round yet.
     const inClass = (await db.query("select 1 from enrollment e join course c on c.id = e.course_id where e.participant_id = $1 and c.game_id = $2 limit 1", [p.id, gameId])).rows[0];
-    if (!inClass) note = "ผู้เรียนยังไม่อยู่ใน section ของเกมนี้ ผู้สอนจะเห็นรอบนี้เมื่อเพิ่มรายชื่อ";
+    if (!inClass) note = "ผู้เรียนยังไม่อยู่ใน section ของเกมนี้ ผู้สอนจะเห็นเมื่อเพิ่มรายชื่อและรอบนี้จบ";
     await db.query(
       "insert into attempt (id, participant_id, activity_id, started_at) values ($1, $2, $3, $4)",
       [e.attempt, p.id, act.id, e.occurred_at]);
@@ -186,8 +180,8 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   return { ok: true };
 }
 
-export async function scoreAttemptInDb(db: Q, gameId: string, attemptId: string) {
-  const fw = await loadFramework(db, gameId);
+export async function scoreAttemptInDb(db: Q, gameId: string, attemptId: string, criteria?: Framework) {
+  const fw = criteria ?? await loadFramework(db, gameId);
   // last reported value per topic wins
   const ev = await db.query<{ topic: string; value: string }>(
     `select distinct on (payload->>'topic') payload->>'topic' as topic, payload->>'value' as value
@@ -227,10 +221,10 @@ export async function scoreAttemptInDb(db: Q, gameId: string, attemptId: string)
 
 /** Re-score every completed attempt of a game (after the framework changes). */
 export async function rescoreGame(db: Q, gameId: string) {
-  clearFrameworkCache();
+  const fw = await loadFramework(db, gameId);
   const atts = await db.query<{ id: string }>(
     `select a.id from attempt a join activity ac on ac.id = a.activity_id
      where ac.game_id = $1 and a.status = 'completed'`, [gameId]);
-  for (const a of atts.rows) await scoreAttemptInDb(db, gameId, a.id);
+  for (const a of atts.rows) await scoreAttemptInDb(db, gameId, a.id, fw);
   return atts.rows.length;
 }

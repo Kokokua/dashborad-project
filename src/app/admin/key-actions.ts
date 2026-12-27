@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { clearFrameworkCache, sha256 } from "@/lib/ingest";
+import { sha256 } from "@/lib/ingest";
 import { importFramework, resetDemoGameFramework, type ImportResult } from "@/lib/import-framework";
 
 export type IssueKeyState = { gameId: string; key?: string; error?: string } | null;
@@ -59,6 +59,5 @@ export async function resetDemoGame(formData: FormData) {
   if (gameId !== "spot_the_scam") return;
   const db = await getDb();
   await db.transaction((tx) => resetDemoGameFramework(tx, gameId));
-  clearFrameworkCache(); // also clear after COMMIT for concurrent Postgres/Supabase
   revalidatePath("/", "layout");
 }
