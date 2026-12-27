@@ -84,7 +84,7 @@ export async function saveCriteria(db: Q, o: { user: User; gameId: string; form:
 export const criteriaHistory = async (db: Q, gameId: string, limit = 20) =>
   (await db.query<CriteriaChange>(
     `select h.id, h.reason, h.changes, h.changed_at, u.display_name as who, u.role
-     from criteria_change h join app_user u on u.id = h.user_id where h.game_id = $1 order by h.changed_at desc, h.id desc limit $2`, [gameId, limit])).rows;
+     from criteria_change h join app_user u on u.id = h.user_id where h.game_id = $1 order by h.id desc limit $2`, [gameId, limit])).rows;
 
 const NEWS_DAYS = 14;
 const ROUNDS = {

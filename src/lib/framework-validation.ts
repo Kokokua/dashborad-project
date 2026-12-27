@@ -1,3 +1,6 @@
+/** Beyond this one topic decides the whole score; far beyond it the sums no longer fit a number and no round could be scored. */
+export const MAX_WEIGHT = 1000;
+
 export interface FrameworkTopicInput {
   id: number;
   name: string;
@@ -82,8 +85,8 @@ export function validateFrameworkForm(
   for (const t of topics) {
     let weight = t.weight;
     const wParsed = readOptionalNumber(formData, `w_${t.id}`);
-    if (wParsed.kind === "invalid" || (wParsed.kind === "value" && wParsed.value <= 0)) {
-      errors.push(`น้ำหนักของ "${t.name}" ต้องมากกว่า 0`);
+    if (wParsed.kind === "invalid" || (wParsed.kind === "value" && (wParsed.value <= 0 || wParsed.value > MAX_WEIGHT))) {
+      errors.push(`น้ำหนักของ "${t.name}" ต้องมากกว่า 0 และไม่เกิน ${MAX_WEIGHT}`);
     } else if (wParsed.kind === "value") {
       weight = wParsed.value;
     }

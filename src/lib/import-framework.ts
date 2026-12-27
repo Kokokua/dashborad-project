@@ -2,12 +2,13 @@
 // The template format is documented by docs/framework-template.json.
 import { z } from "zod";
 import type { PGlite } from "@electric-sql/pglite";
+import { MAX_WEIGHT } from "./framework-validation";
 
 type Q = Pick<PGlite, "query">;
 
 type TopicT = { code: string; name: string; metric?: "retry" | "move"; min?: number; max?: number; weight?: number; children?: TopicT[] };
 
-const Code = z.string().regex(/^[a-z0-9_:]+$/, "ใช้ได้เฉพาะ a-z, 0-9, _ และ :");
+const Code = z.string().max(100).regex(/^[a-z0-9][a-z0-9_:]*$/, "ใช้ได้เฉพาะ a-z, 0-9, _ และ : ขึ้นต้นด้วยตัวอักษรหรือตัวเลข");
 const Name = z.string().trim().min(1).max(300);
 // strict: a misspelt "wieght" would otherwise be left out without a word, and every score would be different
 const Topic: z.ZodType<TopicT> = z.lazy(() =>
@@ -17,7 +18,7 @@ const Topic: z.ZodType<TopicT> = z.lazy(() =>
     metric: z.enum(["retry", "move"]).optional(),
     min: z.number().min(0).optional(),
     max: z.number().min(0).optional(),
-    weight: z.number().positive().optional(),
+    weight: z.number().positive().max(MAX_WEIGHT).optional(),
     children: z.array(Topic).optional(),
   }).refine((t) => (t.children?.length ? t.metric == null : t.metric != null && t.min != null && t.max != null && t.max > t.min), {
     message: "หัวข้อย่อยต้องมี metric และ min < max ส่วนหัวข้อที่มี children ต้องไม่มี metric",

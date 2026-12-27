@@ -30,8 +30,8 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
     return <Shell user={user} nav={nav}><Card><p className="text-muted">ยังไม่มีเกมในรายวิชาที่คุณสอน · รอเจ้าหน้าที่เพิ่มคุณเป็นผู้สอนของ section</p></Card></Shell>;
   }
   const GAME = game.id;
-  const [phases, comps, topics, mapping, history] = await Promise.all([
-    getPhases(GAME), getCompetencies(GAME), criteriaTopics(db, GAME), criteriaMapping(db, GAME), criteriaHistory(db, GAME)]);
+  const history = await criteriaHistory(db, GAME); // first: a save in between then makes this page too old, instead of hiding that save
+  const [phases, comps, topics, mapping] = await Promise.all([getPhases(GAME), getCompetencies(GAME), criteriaTopics(db, GAME), criteriaMapping(db, GAME)]);
   // mapping weight shown as 10–100 %, stored as 0.1–1 (relative influence inside the skill average)
   const mapPct = new Map(mapping.map((m) => [`${m.topic_id}_${m.competency_id}`, Math.round(m.weight * 100)]));
   const depth = (t: CriteriaTopic) => (t.parent_id == null ? 0 : 1);
