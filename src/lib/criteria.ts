@@ -96,5 +96,6 @@ export const recentRescore = async (db: Q, gameId: string, of: keyof typeof ROUN
      where h.game_id = $1 and h.changed_at > now() - interval '${NEWS_DAYS} days'
        and exists (select 1 from jsonb_array_elements(h.changes) c where c->>'what' not like '${TARGET}%')
        and exists (select 1 from event e join attempt a on a.id = e.attempt_id join activity ac on ac.id = a.activity_id
+                   join attempt_result r on r.attempt_id = a.id
                    where ac.game_id = h.game_id and e.type = 'attempt_completed' and e.received_at < h.changed_at and ${ROUNDS[of]})
      order by h.changed_at desc, h.id desc limit 1`, [gameId, id])).rows[0];
