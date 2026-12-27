@@ -114,7 +114,7 @@ test("each section shows a letter, S/U with its own pass mark, or the score only
 
 test("follow-up list: low total, a real drop, one weak skill behind a good total, or no finished round", () => {
   const s = (latest: number | null, previous: number | null, skills: (number | null)[] = [], attempts = 2) =>
-    followUpReasons({ attempts, latest, previous, skills: skills.map((score, i) => ({ name: ` ${i + 1}`, score })) });
+    followUpReasons({ attempts, latest, previous, skills: skills.map((score, i) => ({ name: `${i + 1}`, score })) });
   assert.deepEqual(s(95, 100, [100, 90]), []); // one extra mistake in a short game is not a reason
   assert.deepEqual(s(80, 90), ["ลดลง 10 คะแนน"]);
   assert.deepEqual(s(86, 85, [100, 0, 90]), ["ทักษะ 2 0 คะแนน"]); // all three crisis events wrong still gives 86 in total

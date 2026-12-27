@@ -142,7 +142,7 @@ export function followUpReasons(
   if (s.latest != null && s.latest < below) out.push(`คะแนนล่าสุดต่ำกว่า ${below}`);
   if (s.latest != null && s.previous != null && s.previous - s.latest >= FOLLOW_UP.drop) out.push(`ลดลง ${s.previous - s.latest} คะแนน`);
   const weak = s.skills.filter((k) => k.score != null && Math.round(k.score) < FOLLOW_UP.skillBelow).sort((a, b) => a.score! - b.score!);
-  if (weak.length) out.push(`ทักษะ${weak[0].name} ${Math.round(weak[0].score!)} คะแนน${weak.length > 1 ? ` และอีก ${weak.length - 1} ทักษะ` : ""}`);
+  if (weak.length) out.push(`ทักษะ ${weak[0].name} ${Math.round(weak[0].score!)} คะแนน${weak.length > 1 ? ` และอีก ${weak.length - 1} ทักษะ` : ""}`);
   return out;
 }
 

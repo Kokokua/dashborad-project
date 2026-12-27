@@ -50,7 +50,7 @@ export function Markdown({ source, link, idPrefix }: { source: string; link: Lin
       const [head, , ...body] = take((l) => l.startsWith("|"));
       out.push(
         <div key={k} className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[600px] text-sm">
             <thead><tr className="text-left text-xs text-muted">{cells(head).map((c, j) => <th key={j} scope="col" className="border-b border-line px-2 py-1 font-medium">{inline(c, link, `${k}h${j}`)}</th>)}</tr></thead>
             <tbody>{body.map((r, ri) => <tr key={ri} className="border-b border-line align-top">{cells(r).map((c, j) => <td key={j} className="px-2 py-1.5">{inline(c, link, `${k}r${ri}c${j}`)}</td>)}</tr>)}</tbody>
           </table>

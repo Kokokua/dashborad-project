@@ -229,8 +229,8 @@ export async function StudentReport({ participantId, courseId, viewer }: {
             return (
               <li key={c.id}>
                 <details>
-                  <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_9rem_6.5rem] items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-bg">
-                    <span className="min-w-0 break-words"><span className="font-medium">{c.name}</span> <span className="text-xs text-muted">{c.name_en}</span></span>
+                  <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-x-3 rounded-md sm:grid-cols-[minmax(0,1fr)_9rem_6.5rem] px-1 py-1 text-sm hover:bg-bg">
+                    <span className="col-span-2 min-w-0 break-words sm:col-span-1"><span className="font-medium">{c.name}</span> <span className="text-xs text-muted">{c.name_en}</span></span>
                     <ScoreBar score={score} />
                     <span className={`text-right text-xs tabular ${gap != null && gap > 0 ? "text-bad" : "text-good"}`}>
                       {gap == null ? "–" : gap > 0 ? `ขาดอีก ${fmt(gap)} (เป้า ${fmt(c.target)})` : `ถึงเป้า ${fmt(c.target)}`}
