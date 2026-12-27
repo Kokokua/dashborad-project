@@ -631,11 +631,16 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   await first.query("update app_user set display_name = 'แก้แล้ว' where student_code = '679990003'");
   const count = async (d: typeof first) => (await d.query<{ n: number }>("select count(*)::int as n from event")).rows[0].n;
   const n = await count(first);
+  const setKey = (id: string, key: string) => first.query("update game set status = 'active', api_key_hash = $2, api_key_hint = 'test' where id = $1", [id, sha256(key)]);
+  await setKey("anest_sim", "demo-anest-sim-key-0001"); // as a folder filled by `pnpm demo --keep`
+  await setKey("spot_the_scam", "sk_issued_by_staff");
   await first.close();
   const second = await openDb(dir);
   const name = (await second.query<{ display_name: string }>("select display_name from app_user where student_code = '679990003'")).rows[0].display_name;
   if (name !== "แก้แล้ว" || (await count(second)) !== n) throw new Error("data in a folder was not kept, or the sample data went in twice");
+  const open = (await second.query<{ id: string }>("select id from game where api_key_hash is not null")).rows.map((r) => r.id).join();
+  if (open !== "spot_the_scam") throw new Error(`without DEMO_AUTH only the key from staff may work, not ${open}`);
   await second.close();
   rmSync(dir, { recursive: true, force: true });
-  console.log("ok: data in a folder survives a restart, and the sample data goes in only once");
+  console.log("ok: data in a folder survives a restart, and the sample data goes in only once; without DEMO_AUTH the known sample key stops working");
 }

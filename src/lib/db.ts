@@ -1,7 +1,9 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { seedDatabase } from "./seed";
+import { sha256 } from "./ingest";
+import { DEMO_API_KEY, seedDatabase } from "./seed";
+import { DEMO_SCAM_API_KEY } from "./seed-scam";
 
 // ponytail: Postgres inside this process (PGlite) with a deterministic mock seed. By default it lives in memory and is
 // rebuilt on every start; with DB_DIR it is kept in that folder (`pnpm demo --keep`), one server per folder.
@@ -42,9 +44,10 @@ export async function openDb(dir?: string): Promise<Db> {
   if ((await db.query("select 1 from app_user limit 1")).rows.length) console.log(`[db] opened ${dir}, data kept from last time`);
   else {
     await seedDatabase(db);
-    if (!DEMO_AUTH) await db.query("update game set status = 'not_connected', api_key_hash = null, api_key_hint = null"); // the keys are in the code
     console.log(`[db] PGlite ready, mock data seeded in ${Date.now() - t0} ms`);
   }
+  // anyone can read the sample keys in the code; also when this folder was first filled by `pnpm demo --keep`
+  if (!DEMO_AUTH) await db.query("update game set status = 'not_connected', api_key_hash = null, api_key_hint = null where api_key_hash = any($1::text[])", [[DEMO_API_KEY, DEMO_SCAM_API_KEY].map(sha256)]);
   return db;
 }
 
