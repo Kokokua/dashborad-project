@@ -311,11 +311,11 @@ if (arrTopic.ok) throw new Error("a topic given as an array was accepted");
 console.log("ok: a topic given as an array is refused");
 
 // a value outside the range is kept (more mistakes are possible) but answered with a warning: a game may be sending points
-const outside = async (value: number) => ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990121" }, activity: "spot_the_scam:main",
-  attempt: crypto.randomUUID(), event: "topic_completed", event_id: "range", occurred_at: new Date().toISOString(), payload: { topic: "sms_bank", value } });
-const [far, edge] = [await outside(90), await outside(2)];
-if (!far.ok || !far.warning?.includes("0–2") || !edge.ok || edge.warning) throw new Error(`range warning wrong: ${JSON.stringify({ far, edge })}`);
-console.log("ok: a value outside the range is stored with a warning");
+const outside = async (value: number, topic = "sms_bank") => ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990121" }, activity: "spot_the_scam:main",
+  attempt: crypto.randomUUID(), event: "topic_completed", event_id: "range", occurred_at: new Date().toISOString(), payload: { topic, value } });
+const [far, edge, perfect] = [await outside(90), await outside(2), await outside(0, "respond_order")]; // respond_order starts at 3: fewer is a perfect answer
+if (!far.ok || !far.warning?.includes("0–2") || !edge.ok || edge.warning || !perfect.ok || perfect.warning) throw new Error(`range warning wrong: ${JSON.stringify({ far, edge, perfect })}`);
+console.log("ok: a value above the range is stored with a warning, a perfect one without");
 
 // what Postgres cannot store must be refused: an error answers 500, and the game would send the same event for ever
 const storable = { participant: { student_code: "679990121" }, activity: "spot_the_scam:main", attempt: crypto.randomUUID(), event: "topic_completed", event_id: "nul", occurred_at: new Date().toISOString(), payload: { topic: "sms_bank", value: 1 } };
@@ -378,7 +378,7 @@ if (afterParts !== beforeParts || afterEnroll !== beforeEnroll || !unlinkedList.
 console.log("ok: unlinked 679990199 does not add participant/enrollment, appears in admin unlinked list, and Event API rejects it");
 
 // P-45a: demo reset removes only Spot the Scam framework/key/attempts/logs (refuses anest_sim),
-// keeps courses/enrollments and anest_sim intact, and re-importing + ingesting works (proving lookup cache is cleared).
+// keeps courses/enrollments and anest_sim intact, and re-importing + ingesting works (nothing of the old framework is remembered).
 const { resetDemoGameFramework } = await import("../src/lib/import-framework");
 const { readFileSync } = await import("node:fs");
 const refusedAnest = await resetDemoGameFramework(db, "anest_sim");

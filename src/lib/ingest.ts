@@ -111,9 +111,10 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
     if (!known.topic) return reject(`ไม่พบหัวข้อ "${code}" (ต้องเป็นหัวข้อย่อยที่มีเกณฑ์)`, e.event);
     // a JSON number only: true, null, "3" or [3] would score as NaN or full marks when re-read later
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return reject("payload.value ต้องเป็นตัวเลข (number) ตั้งแต่ 0 ขึ้นไป", e.event);
-    // counted all the same, more mistakes than the range is possible; but a game that sends points (90 of 100) would get 0 every time
+    // counted all the same, more mistakes than the range is possible; but a game that sends points (90 of 100) would get 0 every time.
+    // Below min is simply a perfect answer, no warning
     const { min, max } = known.topic;
-    if (value < min || value > max) warning = `${code} = ${value} อยู่นอกช่วง ${min}–${max} คิดเป็น ${value > max ? 0 : 100} คะแนน (ส่งจำนวนครั้ง ไม่ใช่คะแนน)`;
+    if (value > max) warning = `${code} = ${value} เกินช่วง ${min}–${max} คิดเป็น 0 คะแนน (ส่งจำนวนครั้ง ไม่ใช่คะแนน)`;
   }
 
   // A re-sent event (same event_id in the same attempt) is acknowledged but not stored twice,
