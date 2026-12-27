@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   // parse large payloads or fill the log (one log row per refused request, not per event).
   if (!gameId) {
     await ingestEvent(db, null, {});
-    return NextResponse.json({ error: "API key ไม่ถูกต้อง" }, { status: 401 });
+    return NextResponse.json({ error: "API key ไม่ถูกต้อง (ส่ง key ใน header x-api-key)" }, { status: 401 });
   }
 
   const declared = Number(req.headers.get("content-length") ?? 0);

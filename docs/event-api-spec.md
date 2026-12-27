@@ -19,6 +19,8 @@ x-api-key: <API key ของเกม>
 - ระบบประมวลผลตามลำดับใน array
 - API key ออกให้แต่ละเกมโดย admin ของ DITC ระบบเก็บไว้แค่ค่า hash (sha256)
 - **prototype ใช้ key `demo-anest-sim-key-0001`** ห้ามใช้ key นี้ในระบบจริง
+- **เกมบนมือถือหรือเครื่องผู้เล่นที่ไม่มี server ของตัวเอง:** อย่าใส่ key ในแอป เพราะแกะออกมาได้ ให้ทำ server เล็ก ๆ รับผลจากแอปแล้วส่งต่อ (ตัวอย่างใน `mock-game/server.mjs`) หรือให้เกมออกไฟล์ CSV แล้วผู้สอนนำเข้าในหน้าเว็บ
+- API ไม่ส่งคะแนนกลับ ตรวจว่ารอบเข้าแล้วได้ที่หน้าเจ้าหน้าที่: การ์ดของเกม → "ดูรอบล่าสุด" หรือให้เจ้าหน้าที่ดูใน log
 
 ## รูปแบบ event
 
@@ -44,9 +46,10 @@ x-api-key: <API key ของเกม>
 - หัวข้อที่นับแบบ **retry**: จำนวนครั้งที่ผู้เล่นตอบผิดก่อนจะผ่าน (ไม่นับครั้งที่ถูก)
 - หัวข้อที่นับแบบ **move**: จำนวนครั้งที่ผู้เล่นย้ายหรือจัดเรียง (เช่น WHO checklist)
 - ต้องเป็นตัวเลข JSON ตั้งแต่ 0 ขึ้นไป (`2` ได้, `"2"`, `true`, `null` ถูกปฏิเสธ) และ `topic` ต้องเป็นข้อความ
+- **ส่งค่าจริงที่นับได้เสมอ** `min` กับ `max` ในตารางหัวข้อเป็นเกณฑ์คิดคะแนน ไม่ใช่ขอบเขตที่ห้ามเกิน: ค่าไม่เกิน `min` ได้ 100, ค่าตั้งแต่ `max` ขึ้นไปได้ 0, ระหว่างนั้นลดตามสัดส่วน
 
 ถ้าหัวข้อเดียวกันถูกส่งซ้ำในรอบเดียว (คนละ `event_id`) ระบบใช้ค่าล่าสุด
-ถ้าส่ง event เดิมซ้ำด้วย `event_id` เดิม ระบบตอบ `{ "ok": true, "duplicate": true }` และไม่บันทึกซ้ำ จึง retry ได้อย่างปลอดภัย
+ถ้าส่ง event เดิมซ้ำด้วย `event_id` เดิม รายการนั้นใน `results` จะเป็น `{ "ok": true, "duplicate": true }` และไม่บันทึกซ้ำ จึง retry ได้อย่างปลอดภัย
 ระบบคำนวณคะแนนเมื่อได้รับ `attempt_completed` รอบที่ยังไม่จบไม่มีคะแนนและไม่แสดงใน dashboard · หัวข้อย่อยที่ไม่ได้ส่งในรอบนั้นนับเป็น 0 (ถ้าไม่ได้ส่งเลยสักหัวข้อ รอบนั้นไม่มีคะแนน)
 เกมที่ให้ผู้เล่นออกกลางคันแล้วกลับมาเล่นต่อได้ ให้ส่ง event ต่อด้วย `attempt` id เดิม รอบนั้นจะได้คะแนนเมื่อส่ง `attempt_completed`
 `attempt` id ที่เป็นของเกมอื่นถูกปฏิเสธ · ควรส่ง `attempt_completed` เป็นตัวสุดท้าย แต่ถ้ามี event มาถึงช้าเพราะเน็ตหลุด ระบบยังรับและคิดคะแนนรอบนั้นใหม่ ตราบใดที่ `occurred_at` ไม่เกินเวลาจบรอบ ผลจึงเหมือนส่งมาเรียงลำดับ · event ที่เกิดหลังเวลาจบรอบถูกปฏิเสธ
@@ -110,15 +113,15 @@ event ที่ถูกปฏิเสธจะแสดงในหน้า M
 | | `muscle_relaxant` | Induction · Muscle relaxant | retry | 0 | 4 |
 | | `volatile` | Volatile anesthetic | retry | 0 | 4 |
 | | `fluid_periop` | Perioperative fluid management | retry | 0 | 4 |
-| Perioperative | `event1_dx`, `event2_dx`, `event3_dx` | Intraoperative event 1–3 · Provisional diagnosis | retry | 0 | 4 |
+| Perioperative | `event1_dx`, `event2_dx`, `event3_dx` | (3 หัวข้อแยกกัน) Intraoperative event 1–3 · Provisional diagnosis | retry | 0 | 4 |
 | | `event1_mx`, `event2_mx`, `event3_mx` | Intraoperative event 1–3 · Proper management | retry | 0 | 4 |
 | | `reversal` | Reversal agent | retry | 0 | 3 |
 | Postoperative | `monitor_postop` | Monitoring for postoperative | retry | 0 | 3 |
 | | `o2_postop` | Postoperative oxygen supplementation | retry | 0 | 3 |
 | | `fluid_postop` | Postoperative fluid management | retry | 0 | 4 |
 | | `pacu_admit_order` | PACU admission · จัดเรียง Recovery score | move | 8 | 15 |
-| | `pacu_admit_assess` | PACU admission · คำนวณคะแนน + discharge (รวมกัน) | retry | 0 | 4 |
-| | `pacu_discharge` | PACU discharge · คำนวณคะแนน + discharge (รวมกัน) | retry | 0 | 4 |
+| | `pacu_admit_assess` | PACU admission · คำนวณคะแนน และตัดสินว่าย้ายออกได้ไหม (นับครั้งที่ผิดรวมกัน 1 ค่า) | retry | 0 | 4 |
+| | `pacu_discharge` | PACU discharge · คำนวณคะแนน และตัดสินว่าย้ายออกได้ไหม (นับครั้งที่ผิดรวมกัน 1 ค่า) | retry | 0 | 4 |
 | | `analgesic` | Postoperative care · Analgesic | retry | 0 | 3 |
 | | `antiemetic` | Postoperative care · Antiemetic | retry | 0 | 3 |
 | | `antidote` | Postoperative care · Antidote | retry | 0 | 1 |
