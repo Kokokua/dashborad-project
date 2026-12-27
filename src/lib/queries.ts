@@ -47,6 +47,13 @@ export const instructorCoursesFor = (userId: number, participantId: string) =>
   rows<CourseRow>(`${COURSE_FROM} join course_instructor ci on ci.course_id = c.id
      where ci.user_id = $1 and e.participant_id = $2 order by c.id`, [userId, participantId]);
 
+/** Instructors who can see this student's rounds of a game: those of every section of the game the student is in. */
+export const dataViewers = async (participantId: string, gameId: string) =>
+  (await rows<{ display_name: string }>(
+    `select distinct u.display_name from enrollment e join course c on c.id = e.course_id
+     join course_instructor ci on ci.course_id = c.id join app_user u on u.id = ci.user_id
+     where e.participant_id = $1 and c.game_id = $2 order by u.display_name`, [participantId, gameId])).map((r) => r.display_name);
+
 /** ?course= wins, then ?game=, otherwise the first course. */
 export const pickCourse = <T extends { course_id: number; game_id: string }>(list: T[], q: { course?: string; game?: string }) =>
   list.find((c) => String(c.course_id) === q.course) ?? list.find((c) => c.game_id === q.game) ?? list[0];

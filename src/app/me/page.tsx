@@ -6,6 +6,7 @@ import { formId } from "@/lib/form";
 import { participantCourses, participantForUser, pickCourse } from "@/lib/queries";
 import { Card, PageTitle, Shell } from "@/components/ui";
 import { Comments } from "@/components/comments";
+import { DataNotice } from "@/components/data-notice";
 import { CourseSwitcher, StudentReport } from "@/components/student-report";
 import { PrintButton } from "@/components/print-button";
 
@@ -33,7 +34,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
       {course && <CourseSwitcher courses={courses} current={course.course_id} path="/me" unread={p && await unreadComments(await getDb(), p.id)} />}
       <Comments list={comments} viewerId={user.id} read={read} />
       {p && course
-        ? <StudentReport participantId={p.id} courseId={course.course_id} viewer="student" />
+        ? <><StudentReport participantId={p.id} courseId={course.course_id} viewer="student" /><DataNotice participantId={p.id} gameId={course.game_id} /></>
         : (
           <Card title="เข้าสู่ระบบด้วยบัญชี มช. แล้ว แต่ยังไม่อยู่ในรายชื่อวิชา">
             <p className="text-sm">ระบบรู้ว่าคุณเป็นใคร แต่ยังไม่รู้ว่าคุณลงวิชาไหน เจ้าหน้าที่หรืออาจารย์ต้องเพิ่มรหัสของคุณในรายชื่อก่อน ตอนนี้ยังไม่เห็นข้อมูลของใคร ติดต่ออาจารย์ผู้สอนหรือเจ้าหน้าที่ DITC</p>

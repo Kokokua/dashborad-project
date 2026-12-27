@@ -58,6 +58,7 @@ check("student cannot open the outcomes page", [303, 307].includes((await get("/
 check("student sees confirmed outcomes only", anestHtml.includes("ผลตาม Learning outcome") && !anestHtml.includes("วินิจฉัยและจัดการเหตุการณ์ระหว่างผ่าตัดได้"));
 const outClean = outA.replaceAll("<!-- -->", "");
 check("outcome page: pass count, coverage table, students to help", /ผ่าน \d+ จาก \d+ คน/.test(outClean) && outClean.includes("ตารางความครอบคลุม") && outClean.includes("ดูคนที่ยังไม่ผ่าน"));
+check("student can read what is stored and who sees it; an instructor page does not show that card", /ใครเห็นบ้าง[\s\S]*อาจารย์[\s\S]*เห็นชื่อ รหัส คะแนน/.test(anestHtml) && !aMultiHtml.includes("ใครเห็นบ้าง"));
 check("student sees passed or not for each outcome", /ผ่านแล้ว|ยังไม่ผ่าน/.test(anestHtml));
 const NOTE = "ลองทบทวน WHO checklist";
 check("a comment reaches its student and nobody else", anestHtml.includes(NOTE) && !anestHtml.includes("ส่งความเห็น") && !scamMe.includes(NOTE));

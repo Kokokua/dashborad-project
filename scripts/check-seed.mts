@@ -509,12 +509,14 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   console.log("ok: CSV import is for own sections, all-or-nothing, adds a file once, and scores like the Event API");
   console.log("ok: requests go from an instructor to staff, with a status and one answer, and stay between them");
   // a student in two sections of the same game: the score trace follows the section it was opened from
-  const { attemptTrace } = await import("../src/lib/queries");
+  const { attemptTrace, dataViewers } = await import("../src/lib/queries");
+  const seenBy = await dataViewers(s3, "anest_sim");
   await addTo(uB, anes2, "679990003"); await set({ format: "su", passMark: 70 });
   const last3 = ((await q(`select a.id from attempt a join attempt_result r on r.attempt_id = a.id join activity ac on ac.id = a.activity_id where a.participant_id = '${s3}' and ac.game_id = 'anest_sim' order by a.completed_at desc limit 1`))[0] as { id: string }).id;
   const [t1, t2, t0] = [await attemptTrace(last3, anes1), await attemptTrace(last3, anes2), await attemptTrace(last3, ge1)];
   need(/^[A-F]$/.test(t1!.grade!) && /^[SU]$/.test(t2!.grade!) && t2!.course_id === anes2 && t0!.course_id === anes1, "A–F in section 1, S/U in section 2, and a section of another game is ignored");
   need((await attemptTrace(last3, anes1, insB))!.course_id === anes2, "an instructor gets the format of a section they teach");
+  need(seenBy.length === 1 && (await dataViewers(s3, "anest_sim")).length === 2, "the student page names every instructor who can see the rounds, also of a second section");
   await withdrawStudent(db, { user: uB, courseId: anes2, studentCode: "679990003" }); await set({ format: "grade", passMark: 60 });
   console.log("ok: staff make sections, instructor accounts and the edit right; rosters are all-or-nothing, own sections only, and withdrawing keeps the rounds");
   console.log("ok: criteria changes need the right and a reason; the history has who, why, before and after; scores follow");
