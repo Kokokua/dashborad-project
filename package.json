@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "node --import tsx --test src/lib/*.test.ts",
     "check:seed": "tsx scripts/check-seed.mts",
+    "check:rls": "tsx scripts/check-rls.mts",
     "simulate": "tsx scripts/simulate.mts",
     "game": "node --env-file-if-exists=.env.local --env-file-if-exists=mock-game/.env.local mock-game/server.mjs",
     "demo": "node scripts/demo.mjs",

@@ -14,11 +14,11 @@ const g = globalThis as unknown as { __skillDb?: Promise<Db> };
 // 0002_rls.sql is Supabase-only (auth schema); the prototype checks permissions in code instead.
 const MIGRATIONS = ["0001_schema.sql", "0003_competency_per_game.sql", "0004_outcomes_comments.sql", "0005_outcome_pass_mark.sql",
   "0006_result_format.sql", "0007_comment_read.sql", "0008_criteria_change.sql",
-  "0009_course_once.sql", "0010_staff_request.sql"];
+  "0009_course_once.sql", "0010_staff_request.sql", "0011_rls_every_table.sql"];
 
 /** Runs the migrations this database has not had yet, each one completely or not at all. */
 export async function applySchema(db: PGlite) {
-  await db.exec("create table if not exists schema_migration (file text primary key, applied_at timestamptz not null default now())");
+  await db.exec("create table if not exists schema_migration (file text primary key, applied_at timestamptz not null default now()); alter table schema_migration enable row level security");
   const done = new Set((await db.query<{ file: string }>("select file from schema_migration")).rows.map((r) => r.file));
   for (const f of MIGRATIONS.filter((f) => !done.has(f))) {
     await db.transaction(async (tx) => {
