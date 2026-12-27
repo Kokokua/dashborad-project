@@ -43,6 +43,7 @@ export async function saveCriteria(db: Q, o: { user: User; gameId: string; form:
   const reason = cleanText(o.reason);
   if (!reason || reason.length > MAX_REASON) return `ใส่เหตุผลที่แก้ 1–${MAX_REASON} ตัวอักษร`;
 
+  await db.query("select 1 from game where id = $1 for no key update", [o.gameId]); // one change at a time, and no round is scored meanwhile
   const topics = await criteriaTopics(db, o.gameId), mapping = await criteriaMapping(db, o.gameId);
   const skills = (await db.query<{ id: number; name: string; target: number }>(
     "select id, name, target_score::float8 as target from competency where game_id = $1 order by sort", [o.gameId])).rows;

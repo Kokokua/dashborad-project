@@ -40,12 +40,13 @@ interface Framework {
   scale: GradeStep[];
 }
 
-/** Read again for every round. Kept in memory, a second server would go on scoring with the criteria from before a change. */
+/** Read again for every round. Kept in memory, a second server would go on scoring with the criteria from before a change.
+ *  In a fixed order, because adding decimals in another order can change the last digit. */
 export async function loadFramework(db: Q, gameId: string): Promise<Framework> {
   const topics = (await db.query<{
     id: number; parent_id: number | null; metric: "retry" | "move" | null;
     min_value: string | null; max_value: string | null; weight: string; code: string;
-  }>("select id, parent_id, metric, min_value, max_value, weight, code from topic where game_id = $1", [gameId]))
+  }>("select id, parent_id, metric, min_value, max_value, weight, code from topic where game_id = $1 order by id", [gameId]))
     .rows.map((t) => ({
       id: t.id, code: t.code, parentId: t.parent_id, metric: t.metric,
       min: t.min_value == null ? null : Number(t.min_value),
@@ -54,7 +55,7 @@ export async function loadFramework(db: Q, gameId: string): Promise<Framework> {
     }));
   const mapping = (await db.query<{ topic_id: number; competency_id: number; weight: string }>(
     `select tc.topic_id, tc.competency_id, tc.weight from topic_competency tc
-     join topic t on t.id = tc.topic_id where t.game_id = $1`, [gameId]))
+     join topic t on t.id = tc.topic_id where t.game_id = $1 order by tc.topic_id, tc.competency_id`, [gameId]))
     .rows.map((m) => ({ topicId: m.topic_id, competencyId: m.competency_id, weight: Number(m.weight) }));
   const scale = (await db.query<{ grade: string; min_score: string }>(
     "select grade, min_score from grade_scale where game_id = $1", [gameId]))
@@ -79,9 +80,10 @@ async function cached<T extends { id: number | string }>(db: Q, key: string, loa
   return row;
 }
 
+// The lock on the game waits for a change of the criteria that is being saved, so no round is scored with the old ones after it.
 const lookupActivity = (db: Q, gameId: string, code: string) =>
   cached(db, `a:${gameId}:${code}`, async () =>
-    (await db.query<{ id: number }>("select id from activity where code = $1 and game_id = $2", [code, gameId])).rows[0]);
+    (await db.query<{ id: number }>("select a.id from activity a join game g on g.id = a.game_id where a.code = $1 and g.id = $2 for share of g", [code, gameId])).rows[0]);
 
 const lookupTopic = (db: Q, gameId: string, code: string) =>
   cached(db, `t:${gameId}:${code}`, async () =>
@@ -174,57 +176,52 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
 
   if (e.event === "attempt_completed") {
     await db.query("update attempt set status = 'completed', completed_at = $2 where id = $1", [e.attempt, e.occurred_at]);
-    await scoreAttemptInDb(db, gameId, e.attempt);
-  } else if (late) await scoreAttemptInDb(db, gameId, e.attempt);
+    await scoreAttempts(db, gameId, [e.attempt]);
+  } else if (late) await scoreAttempts(db, gameId, [e.attempt]);
   await log(db, gameId, "accepted", e.event, note, receivedAt);
   return { ok: true };
 }
 
-export async function scoreAttemptInDb(db: Q, gameId: string, attemptId: string, criteria?: Framework) {
-  const fw = criteria ?? await loadFramework(db, gameId);
+/** Scores rounds of one game from their stored events. One round or a thousand: the same few trips to the database. */
+export async function scoreAttempts(db: Q, gameId: string, ids: string[]) {
+  const fw = await loadFramework(db, gameId);
   // last reported value per topic wins
-  const ev = await db.query<{ topic: string; value: string }>(
-    `select distinct on (payload->>'topic') payload->>'topic' as topic, payload->>'value' as value
-     from event where attempt_id = $1 and type = 'topic_completed'
-     order by payload->>'topic', occurred_at desc, id desc`, [attemptId]);
-  const raw = new Map<number, number>();
+  const ev = await db.query<{ attempt_id: string; topic: string; value: string }>(
+    `select distinct on (attempt_id, payload->>'topic') attempt_id, payload->>'topic' as topic, payload->>'value' as value
+     from event where attempt_id = any($1::uuid[]) and type = 'topic_completed'
+     order by attempt_id, payload->>'topic', occurred_at desc, id desc`, [ids]);
+  const raw = new Map(ids.map((id) => [id, new Map<number, number>()]));
   for (const r of ev.rows) {
     const t = fw.byCode.get(r.topic);
-    if (t) raw.set(t.id, Number(r.value));
+    if (t) raw.get(r.attempt_id)!.set(t.id, Number(r.value));
   }
-  const res = scoreAttempt(fw.topics, raw, fw.mapping, fw.scale);
+  const topics: object[] = [], skills: object[] = [], totals: object[] = [];
+  for (const [attempt_id, values] of raw) {
+    const res = scoreAttempt(fw.topics, values, fw.mapping, fw.scale);
+    for (const t of fw.topics) topics.push({ attempt_id, topic_id: t.id, raw_value: values.get(t.id) ?? null, score: res.topicScores.get(t.id) ?? null });
+    for (const [competency_id, score] of res.competencyScores) skills.push({ attempt_id, competency_id, score });
+    if (res.total != null && res.grade != null) totals.push({ attempt_id, total: res.total, grade: res.grade });
+  }
 
-  await db.query("delete from topic_result where attempt_id = $1", [attemptId]);
-  await db.query("delete from competency_result where attempt_id = $1", [attemptId]);
-  await db.query("delete from attempt_result where attempt_id = $1", [attemptId]);
-
-  const tr = fw.topics.map((t) => [t.id, raw.get(t.id) ?? null, res.topicScores.get(t.id) ?? null]);
-  if (tr.length) {
-    await db.query(
-      `insert into topic_result (attempt_id, topic_id, raw_value, score)
-       select $1, x.topic_id, x.raw_value, x.score
-       from jsonb_to_recordset($2::jsonb) as x(topic_id int, raw_value numeric, score numeric)`,
-      [attemptId, JSON.stringify(tr.map(([topic_id, raw_value, score]) => ({ topic_id, raw_value, score })))]);
-  }
-  const cr = [...res.competencyScores].map(([competency_id, score]) => ({ competency_id, score }));
-  if (cr.length) {
-    await db.query(
-      `insert into competency_result (attempt_id, competency_id, score)
-       select $1, x.competency_id, x.score from jsonb_to_recordset($2::jsonb) as x(competency_id int, score numeric)`,
-      [attemptId, JSON.stringify(cr)]);
-  }
-  if (res.total != null && res.grade != null) {
-    await db.query("insert into attempt_result (attempt_id, total_score, grade) values ($1, $2, $3)",
-      [attemptId, res.total, res.grade]);
-  }
+  await db.query("delete from topic_result where attempt_id = any($1::uuid[])", [ids]);
+  await db.query("delete from competency_result where attempt_id = any($1::uuid[])", [ids]);
+  await db.query("delete from attempt_result where attempt_id = any($1::uuid[])", [ids]);
+  await db.query(
+    `insert into topic_result (attempt_id, topic_id, raw_value, score)
+     select * from jsonb_to_recordset($1::jsonb) as x(attempt_id uuid, topic_id int, raw_value numeric, score numeric)`, [JSON.stringify(topics)]);
+  await db.query(
+    `insert into competency_result (attempt_id, competency_id, score)
+     select * from jsonb_to_recordset($1::jsonb) as x(attempt_id uuid, competency_id int, score numeric)`, [JSON.stringify(skills)]);
+  await db.query(
+    `insert into attempt_result (attempt_id, total_score, grade)
+     select * from jsonb_to_recordset($1::jsonb) as x(attempt_id uuid, total numeric, grade text)`, [JSON.stringify(totals)]);
 }
 
 /** Re-score every completed attempt of a game (after the framework changes). */
 export async function rescoreGame(db: Q, gameId: string) {
-  const fw = await loadFramework(db, gameId);
   const atts = await db.query<{ id: string }>(
     `select a.id from attempt a join activity ac on ac.id = a.activity_id
      where ac.game_id = $1 and a.status = 'completed'`, [gameId]);
-  for (const a of atts.rows) await scoreAttemptInDb(db, gameId, a.id, fw);
+  await scoreAttempts(db, gameId, atts.rows.map((a) => a.id));
   return atts.rows.length;
 }
