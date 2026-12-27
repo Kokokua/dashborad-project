@@ -1,6 +1,6 @@
 // Read models for the dashboards. Numeric columns are cast to float8 so they arrive as JS numbers.
 import { rows, one } from "./db";
-import { resultLabel, type ResultRule } from "./scoring";
+import { resultLabel, weightedMean, type ResultRule } from "./scoring";
 import { LATEST_IN_COURSE } from "./sql";
 
 export { MIN_COHORT, cohortVisible } from "./scoring";
@@ -32,7 +32,7 @@ export const getPhases = (gameId: string) =>
 /** `grade` is what the section shows next to the score: A–F, S or U, or null when it shows the score only. */
 export interface AttemptRow { attempt_id: string; completed_at: string; total: number; grade: string | null; no: number }
 export interface ScoreRow { id: number; score: number | null }
-export interface TopicScore { topic_id: number; code: string; name: string; phase_id: number; parent_id: number | null; score: number | null; raw: number | null; metric: string | null; min: number | null; max: number | null }
+export interface TopicScore { topic_id: number; code: string; name: string; phase_id: number; parent_id: number | null; score: number | null; raw: number | null; metric: string | null; min: number | null; max: number | null; weight: number }
 
 export interface CourseRow extends ResultRule { course_id: number; code: string; name: string; section: string; term: string; game_id: string; game_name: string }
 const COURSE_FROM = `select c.id as course_id, c.code, c.name, c.section, c.term, c.game_id, c.result_format, c.pass_mark, g.name as game_name
@@ -102,7 +102,7 @@ export async function studentReport(participantId: string, courseId?: number) {
 export async function topicScores(attemptId: string) {
   return rows<TopicScore>(
     `select t.id as topic_id, t.code, t.name, t.phase_id, t.parent_id, tr.score::float8 as score,
-            tr.raw_value::float8 as raw, t.metric, t.min_value::float8 as min, t.max_value::float8 as max
+            tr.raw_value::float8 as raw, t.metric, t.min_value::float8 as min, t.max_value::float8 as max, t.weight::float8 as weight
      from topic t left join topic_result tr on tr.topic_id = t.id and tr.attempt_id = $1
      where t.game_id = (select ac.game_id from attempt a join activity ac on ac.id = a.activity_id where a.id = $1)
      order by t.sort`, [attemptId]);
@@ -146,16 +146,10 @@ export async function attemptTrace(attemptId: string, courseId = 0, teacherId = 
   return { ...head, grade: head.total != null && head.grade ? resultLabel(head.total, head.grade, head) : null, events, topics, skills, mapping, round };
 }
 
-/** phase score = mean of the phase's top-level topic scores */
+/** Score of each phase of the game: the weighted mean of its main topics, the same rule as the total. */
 export function phaseScores(topics: TopicScore[]) {
-  const acc = new Map<number, { sum: number; n: number }>();
-  for (const t of topics) {
-    if (t.parent_id != null || t.score == null) continue;
-    const a = acc.get(t.phase_id) ?? { sum: 0, n: 0 };
-    a.sum += t.score; a.n++;
-    acc.set(t.phase_id, a);
-  }
-  return new Map([...acc].map(([k, v]) => [k, v.sum / v.n]));
+  const main = topics.filter((t) => t.parent_id == null);
+  return new Map([...new Set(main.map((t) => t.phase_id))].map((id) => [id, weightedMean(main.filter((t) => t.phase_id === id))]));
 }
 
 export async function cohortAverages(courseId: number) {
@@ -166,9 +160,9 @@ export async function cohortAverages(courseId: number) {
      from latest l join competency_result cr on cr.attempt_id = l.attempt_id group by cr.competency_id`, [courseId]);
   const phase = await rows<{ phase_id: number; score: number }>(
     `with ${LATEST_IN_COURSE}
-     select t.phase_id, avg(tr.score)::float8 as score
+     select t.phase_id, (sum(tr.score * t.weight) / nullif(sum(t.weight), 0))::float8 as score
      from latest l join topic_result tr on tr.attempt_id = l.attempt_id
-     join topic t on t.id = tr.topic_id and t.parent_id is null
+     join topic t on t.id = tr.topic_id and t.parent_id is null and tr.score is not null
      group by t.phase_id`, [courseId]);
   return { n, competency, phase };
 }

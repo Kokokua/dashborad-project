@@ -209,6 +209,15 @@ console.log(`ok: an open round has no score; continuing it with the same attempt
   console.log("ok: a round scores the same whatever the order of arrival; an event dated after the end is refused");
 }
 
+{
+  // the score of a phase follows the weights, like the total
+  const { phaseScores } = await import("../src/lib/queries");
+  const t = (topic_id: number, phase_id: number, score: number | null, weight: number, parent_id: number | null = null) => ({ topic_id, phase_id, score, weight, parent_id }) as Parameters<typeof phaseScores>[0][number];
+  const p = phaseScores([t(1, 1, 100, 1), t(2, 1, 0, 3), t(3, 1, 50, 9, 2), t(4, 2, null, 1)]);
+  if (p.get(1) !== 25 || p.get(2) !== null) throw new Error(`phase score ignores the weights: ${JSON.stringify([...p])}`);
+  console.log("ok: phase scores use the weights of the main topics");
+}
+
 // P-25: value must be a JSON number; an attempt id from another game is refused
 const typeAtt = crypto.randomUUID();
 const typed = (value: unknown) => ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990121" }, activity: "spot_the_scam:main",

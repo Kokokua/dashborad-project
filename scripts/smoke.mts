@@ -280,6 +280,10 @@ const allRounds = await get(`/instructor/export?course=${courses[0]}&rounds=all`
 const allText = await allRounds.text();
 check("CSV all rounds: one row per round", allRounds.status === 200 && /^\uFEFF?student_code,round_no,/.test(allText) && allText.trim().split("\r\n").length > 1,
   `status ${allRounds.status} ${allText.slice(0, 80)}`);
+// a round played at 01:30 in Thailand belongs to that day, not to the day before (UTC)
+const night = { participant: { student_code: "679990109" }, activity: "spot_the_scam:main", attempt: crypto.randomUUID() };
+await post([{ ...night, event: "topic_completed", event_id: "t", occurred_at: "2026-12-14T01:00:00+07:00", payload: { topic: "sms_bank", value: 0 } }, { ...night, event: "attempt_completed", event_id: "end", occurred_at: "2026-12-14T01:30:00+07:00", payload: {} }]);
+check("CSV shows the day in Thai time", (await (await get(`/instructor/export?course=${trialId}&rounds=all`, insA)).text()).split("\r\n").some((l) => l.startsWith("679990109,") && l.includes(",2026-12-14,")));
 check("instructor heatmap has code search", instructorHtml.includes('type="search"'));
 
 // P-45a: non-destructive check that the admin page exposes the demo reset and Spot the Scam quick-fill controls

@@ -19,7 +19,8 @@ export async function GET(req: Request) {
     if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; // a skill name from an imported framework must not run as an Excel formula
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : null);
+  // the day in Thailand, as on the pages: a round played at 01:00 would otherwise carry the date of the day before
+  const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }) : null);
   const skillCols = comps.map((c) => c.name_en ?? c.name);
 
   let header: string[];
