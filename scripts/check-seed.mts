@@ -187,6 +187,28 @@ if (scoredEarly !== 0 || openStatus.status === "completed" || !scoredLater) {
 }
 console.log(`ok: an open round has no score; continuing it with the same attempt id and completing it scores it (${scoredLater.t})`);
 
+// E-14: events that arrive after the end of the round: the score follows the times of the events, not the order of arrival.
+{
+  const id = crypto.randomUUID(), end = Date.now() - 60_000;
+  const ev = (event: string, event_id: string, payload: object, secondsFromEnd: number) => ({ participant: { student_code: "679990120" }, activity: "spot_the_scam:main", attempt: id, event, event_id,
+    occurred_at: new Date(end + secondsFromEnd * 1000).toISOString(), payload });
+  const send = async (...a: Parameters<typeof ev>) => (await ingestEvent(db, "spot_the_scam", ev(...a))).ok;
+  const total = async () => (await q(`select total_score::float8 t from attempt_result where attempt_id = '${id}'`) as { t: number }[])[0]?.t ?? null;
+  const topic = (code: string, value: number, at: number, eventId = `topic-${code}`) => send("topic_completed", eventId, { topic: code, value }, at);
+  await send("attempt_completed", "end", {}, 0); // the end overtakes everything else
+  const empty = await total();
+  const filled = [await send("attempt_started", "start", {}, -50), await topic("sms_bank", 0, -40), await topic("sms_parcel", 0, -35), await topic("sms_invest", 0, -30), await topic("web_url", 0, -25), await topic("web_redflag", 0, -20)];
+  const gap = await total();
+  filled.push(await topic("respond_order", 3, -10));
+  const full = await total();
+  const refused = [await topic("web_url", 3, 30, "after-the-end"), await send("attempt_completed", "end-2", {}, -1)];
+  const older = [await topic("sms_bank", 2, -45, "older"), await total()], newer = [await topic("sms_bank", 2, -5, "newer"), await total()]; // the last value in game time wins, as in order
+  if (empty !== null || !filled.every(Boolean) || gap !== 83 || full !== 100 || refused.some(Boolean) || older.join() !== "true,100" || newer.join() !== "true,83") {
+    throw new Error(`late events handled wrong: ${JSON.stringify({ empty, filled, gap, full, refused, older, newer })}`);
+  }
+  console.log("ok: a round scores the same whatever the order of arrival; an event dated after the end is refused");
+}
+
 // P-25: value must be a JSON number; an attempt id from another game is refused
 const typeAtt = crypto.randomUUID();
 const typed = (value: unknown) => ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990121" }, activity: "spot_the_scam:main",

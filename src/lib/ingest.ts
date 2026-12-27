@@ -146,14 +146,18 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   }
 
   // validate everything before writing, so a rejected event leaves no half-created attempt
-  const existing = (await db.query<{ participant_id: string; status: string; game_id: string }>(
-    `select a.participant_id, a.status, ac.game_id from attempt a join activity ac on ac.id = a.activity_id where a.id = $1`,
+  // (the row stays locked, so on a shared database two late events of one round are scored one after the other)
+  const existing = (await db.query<{ participant_id: string; status: string; game_id: string; completed_at: string | null }>(
+    `select a.participant_id, a.status, ac.game_id, a.completed_at from attempt a join activity ac on ac.id = a.activity_id where a.id = $1 for update of a`,
     [e.attempt])).rows[0];
   if (existing && existing.game_id !== gameId) return reject("attempt นี้เป็นของเกมอื่น", e.event);
   if (existing && existing.participant_id !== p.id) return reject("attempt นี้เป็นของผู้เรียนคนอื่น", e.event);
   // An attempt that is not completed stays open: a game that lets players stop and come back later keeps
   // sending events with the same attempt id, and the round is scored only when attempt_completed arrives.
-  if (existing?.status === "completed") return reject("attempt นี้จบไปแล้ว", e.event);
+  // An event held up on the way (a retry after a lost connection) still counts when it happened before the end: the round is scored
+  // again from the times of the events, so the order of arrival never changes a score. Without this the topic would silently be 0.
+  const late = existing?.status === "completed" && e.event !== "attempt_completed" && Date.parse(e.occurred_at) <= new Date(existing.completed_at!).getTime();
+  if (existing?.status === "completed" && !late) return reject("attempt นี้จบไปแล้ว", e.event);
   if (!existing) {
     await db.query(
       "insert into attempt (id, participant_id, activity_id, started_at) values ($1, $2, $3, $4)",
@@ -167,8 +171,8 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   if (e.event === "attempt_completed") {
     await db.query("update attempt set status = 'completed', completed_at = $2 where id = $1", [e.attempt, e.occurred_at]);
     await scoreAttemptInDb(db, gameId, e.attempt);
-  }
-  await log(db, gameId, "accepted", e.event, undefined, receivedAt);
+  } else if (late) await scoreAttemptInDb(db, gameId, e.attempt);
+  await log(db, gameId, "accepted", e.event, late ? "มาถึงหลังจบรอบ คิดคะแนนใหม่แล้ว" : undefined, receivedAt);
   return { ok: true };
 }
 
