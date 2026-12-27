@@ -5,7 +5,8 @@ import { seedDatabase } from "./seed";
 
 // ponytail: Postgres inside this process (PGlite) with a deterministic mock seed. By default it lives in memory and is
 // rebuilt on every start; with DB_DIR it is kept in that folder (`pnpm demo --keep`), one server per folder.
-// For Supabase, swap this for a postgres.js client with the same query(sql, params) shape and run supabase/migrations instead of the seed.
+// For Supabase, swap this for a pool of `pg` with the same query and transaction, and run supabase/migrations instead of the seed.
+// Not postgres.js: it encodes a JSON text again, so payload->>'topic' reads null and no round can be scored.
 
 export type Db = PGlite;
 
