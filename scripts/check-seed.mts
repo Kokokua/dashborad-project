@@ -126,6 +126,33 @@ if (noId.ok || !("reason" in noId && noId.reason.includes("event_id")) || farAhe
 }
 console.log("ok: an event without event_id is refused, a date 2 days ahead is refused, 1 hour ahead is accepted");
 
+// Only what the scoring and the trace use is kept, whatever a game adds, and a long text cannot fill the log (T-4)
+const extra = { ...strictBase, participant: { student_code: "679990003" }, activity: "spot_the_scam:sms", attempt: crypto.randomUUID(), occurred_at: inHours(0) };
+const extraActivity = String((await q("select code from activity where game_id = 'spot_the_scam' limit 1"))[0].code);
+const scamTopic = String((await q("select code from topic where game_id = 'spot_the_scam' and metric is not null limit 1"))[0].code);
+for (const [event, payload] of [["attempt_started", { name: "ชื่อจริง", topic: "x" }], ["topic_completed", { topic: scamTopic, value: 1, student_code: "679990003" }],
+  ["attempt_completed", { duration_sec: 60, email: "a@mock.cmu.ac.th" }]] as const) {
+  const r = await ingestEvent(db, "spot_the_scam", { ...extra, activity: extraActivity, event, event_id: event, payload });
+  if (!r.ok) throw new Error(`an extra field must not refuse the event: ${r.reason}`);
+}
+const kept = (await q(`select payload from event where attempt_id = '${extra.attempt}' order by id`)).map((r) => JSON.stringify((r as { payload: unknown }).payload)).join(" ");
+await ingestEvent(db, "spot_the_scam", { ...extra, activity: extraActivity, attempt: crypto.randomUUID(), event: "topic_completed", event_id: "long", payload: { topic: "x".repeat(100_000), value: 1 } });
+const longest = Number((await q("select max(length(reason))::int n from ingest_log"))[0].n);
+if (/ชื่อจริง|679990003|email/.test(kept) || !kept.includes('"value":1') || !kept.includes('"duration_sec":60') || longest > 300) throw new Error(`payload or log keeps too much: ${kept} · longest reason ${longest}`);
+console.log("ok: extra payload fields are accepted but not stored, and a reason in the log is at most 300 characters");
+
+// A student who is not in any section of the game yet: the round is kept, the log says why no instructor sees it, once per round (T-9)
+const loner = String((await q(`select u.student_code from app_user u join participant p on p.user_id = u.id where u.role = 'student'
+  and not exists (select 1 from enrollment e join course c on c.id = e.course_id where e.participant_id = p.id and c.game_id = 'spot_the_scam') order by u.id limit 1`))[0].student_code);
+const notes = async () => Number((await q("select count(*)::int n from ingest_log where status = 'accepted' and reason like 'ผู้เรียนยังไม่อยู่ใน section%'"))[0].n);
+const notesBefore = await notes();
+for (const [code, attempt] of [[loner, crypto.randomUUID()], ["679990003", crypto.randomUUID()]]) for (const event of ["attempt_started", "attempt_completed"]) {
+  const r = await ingestEvent(db, "spot_the_scam", { participant: { student_code: code }, activity: extraActivity, attempt, event, event_id: event, occurred_at: inHours(0), payload: {} });
+  if (!r.ok) throw new Error(r.reason);
+}
+if ((await notes()) - notesBefore !== 1) throw new Error("a round of a student outside every section must be noted once, a normal round never");
+console.log("ok: a round of a student who is not in a section yet is kept and noted in the log");
+
 // Spot the Scam demo game: own 3 skills, a class with strong and weak players, audience accounts not yet played (R-29)
 const scamSkills = Number((await q(`select count(*)::int n from competency where game_id = 'spot_the_scam'`))[0].n);
 // latest attempt per student, as the instructor page shows it

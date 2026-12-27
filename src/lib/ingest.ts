@@ -100,7 +100,7 @@ const lookupParticipant = (db: Q, studentCode: string) =>
 async function log(db: Q, gameId: string | null, status: "accepted" | "rejected", eventType: string | null, reason?: string, at?: string) {
   await db.query(
     "insert into ingest_log (game_id, status, reason, event_type, received_at) values ($1, $2, $3, $4, coalesce($5::timestamptz, now()))",
-    [gameId, status, reason ?? null, eventType, at ?? null]);
+    [gameId, status, reason?.slice(0, 300) ?? null, eventType, at ?? null]); // a reason can quote text from the game
 }
 
 /** `receivedAt` lets the mock seed backdate log rows; the API leaves it empty. */
@@ -161,21 +161,28 @@ export async function ingestEvent(db: Q, gameId: string | null, input: unknown, 
   // again from the times of the events, so the order of arrival never changes a score. Without this the topic would silently be 0.
   const late = existing?.status === "completed" && e.event !== "attempt_completed" && Date.parse(e.occurred_at) <= new Date(existing.completed_at!).getTime();
   if (existing?.status === "completed" && !late) return reject("attempt นี้จบไปแล้ว", e.event);
+  let note = late ? "มาถึงหลังจบรอบ คิดคะแนนใหม่แล้ว" : undefined;
   if (!existing) {
+    // kept, not refused: students may play before the roster is ready. Staff see why no instructor can find the round yet.
+    const inClass = (await db.query("select 1 from enrollment e join course c on c.id = e.course_id where e.participant_id = $1 and c.game_id = $2 limit 1", [p.id, gameId])).rows[0];
+    if (!inClass) note = "ผู้เรียนยังไม่อยู่ใน section ของเกมนี้ ผู้สอนจะเห็นรอบนี้เมื่อเพิ่มรายชื่อ";
     await db.query(
       "insert into attempt (id, participant_id, activity_id, started_at) values ($1, $2, $3, $4)",
       [e.attempt, p.id, act.id, e.occurred_at]);
   }
 
+  // only what the scoring and the trace use: a name or an account that a game adds must not sit next to the pseudonym
+  const { topic, value, duration_sec } = e.payload;
+  const kept = e.event === "topic_completed" ? { topic, value } : e.event === "attempt_completed" && typeof duration_sec === "number" ? { duration_sec } : {};
   await db.query(
     "insert into event (attempt_id, type, event_id, occurred_at, payload, received_at) values ($1, $2, $3, $4, $5, coalesce($6::timestamptz, now()))",
-    [e.attempt, e.event, e.event_id, e.occurred_at, JSON.stringify(e.payload), receivedAt ?? null]);
+    [e.attempt, e.event, e.event_id, e.occurred_at, JSON.stringify(kept), receivedAt ?? null]);
 
   if (e.event === "attempt_completed") {
     await db.query("update attempt set status = 'completed', completed_at = $2 where id = $1", [e.attempt, e.occurred_at]);
     await scoreAttemptInDb(db, gameId, e.attempt);
   } else if (late) await scoreAttemptInDb(db, gameId, e.attempt);
-  await log(db, gameId, "accepted", e.event, late ? "มาถึงหลังจบรอบ คิดคะแนนใหม่แล้ว" : undefined, receivedAt);
+  await log(db, gameId, "accepted", e.event, note, receivedAt);
   return { ok: true };
 }
 

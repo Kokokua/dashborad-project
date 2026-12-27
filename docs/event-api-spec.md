@@ -38,9 +38,11 @@ x-api-key: <API key ของเกม>
 
 | event | เมื่อไร | payload |
 |---|---|---|
-| `attempt_started` | เริ่มเล่นรอบใหม่ | `{}` หรือข้อมูลเสริม เช่น `{ "device": "android" }` |
+| `attempt_started` | เริ่มเล่นรอบใหม่ | `{}` |
 | `topic_completed` | จบหัวข้อย่อยหนึ่งหัวข้อ | `{ "topic": "<code>", "value": <จำนวน> }` |
 | `attempt_completed` | จบรอบ | `{}` หรือ `{ "duration_sec": 1820 }` |
+
+ระบบเก็บเฉพาะ field ในตารางนี้ field อื่นใน `payload` รับได้แต่ไม่ถูกบันทึก **อย่าใส่ชื่อ รหัสนักศึกษา หรืออีเมล** ใน `payload`, `event_id` หรือ `activity`
 
 `value` ของ `topic_completed` คือ:
 - หัวข้อที่นับแบบ **retry**: จำนวนครั้งที่ผู้เล่นตอบผิดก่อนจะผ่าน (ไม่นับครั้งที่ถูก)
