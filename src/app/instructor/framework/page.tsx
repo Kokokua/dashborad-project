@@ -180,7 +180,7 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
         )}
       </form>
 
-      <Card className="mt-4" title="ประวัติการแก้เกณฑ์" sub="ใครแก้ เมื่อไร เพราะอะไร และค่าก่อนหลัง · แก้หรือลบประวัติไม่ได้">
+      <Card className="mt-4" title="ประวัติการแก้เกณฑ์" sub="ใครแก้ เมื่อไร เพราะอะไร และค่าก่อนหลัง · แก้หรือลบประวัติจากหน้านี้ไม่ได้">
         {history.length === 0 ? <p className="text-sm text-muted">ยังไม่เคยแก้ ใช้ค่าตั้งต้นอยู่</p>
           : <ul className="grid gap-2">{history.map((h) => <HistoryRow key={h.id} h={h} />)}</ul>}
       </Card>

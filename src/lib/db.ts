@@ -47,7 +47,10 @@ export async function openDb(dir?: string): Promise<Db> {
     console.log(`[db] PGlite ready, mock data seeded in ${Date.now() - t0} ms`);
   }
   // anyone can read the sample keys in the code; also when this folder was first filled by `pnpm demo --keep`
-  if (!DEMO_AUTH) await db.query("update game set status = 'not_connected', api_key_hash = null, api_key_hint = null where api_key_hash = any($1::text[])", [[DEMO_API_KEY, DEMO_SCAM_API_KEY].map(sha256)]);
+  if (!DEMO_AUTH) {
+    console.log(`[db] demo sign-in is off and the sample keys stop working${dir ? ` in ${dir}, for good` : ""} · for the demo use: pnpm demo`);
+    await db.query("update game set status = 'not_connected', api_key_hash = null, api_key_hint = null where api_key_hash = any($1::text[])", [[DEMO_API_KEY, DEMO_SCAM_API_KEY].map(sha256)]);
+  }
   return db;
 }
 

@@ -33,7 +33,7 @@ if (front.includes("ยังไม่เปิดให้เข้าสู่
     check(`the known key ${key} is refused`, r.status === 401, String(r.status));
   }
   console.log(`
-closed server: ${passed} passed, ${failures.length} failed`);
+closed server: ${passed} passed, ${failures.length} failed · sign-in is off here, so the role pages were NOT tested (use pnpm demo)`);
   process.exit(failures.length ? 1 : 0);
 }
 

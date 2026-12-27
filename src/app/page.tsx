@@ -116,7 +116,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       </div>
 
       <More summary="ข้อมูลในเดโมมาจากไหน" className="mt-8 text-xs">
-        ข้อมูลอยู่ในหน่วยความจำ (PGlite) และสร้างใหม่ทุกครั้งที่เปิดเซิร์ฟเวอร์ · เกณฑ์ Anest Sim จากไฟล์ Anest score.xlsx ของคณะแพทยศาสตร์ · เกณฑ์ Spot the Scam จาก docs/spot-the-scam.json
+        ข้อมูลอยู่ในหน่วยความจำ (PGlite) และสร้างใหม่ทุกครั้งที่เปิดเซิร์ฟเวอร์ ยกเว้นเปิดด้วย --keep · เกณฑ์ Anest Sim จากไฟล์ Anest score.xlsx ของคณะแพทยศาสตร์ · เกณฑ์ Spot the Scam จาก docs/spot-the-scam.json
       </More>
     </main>
   );
