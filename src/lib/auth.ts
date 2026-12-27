@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_AUTH, one } from "./db";
+import { formId } from "./form";
 
 // ponytail: demo login via cookie (no password). Real system: CMU Account OAuth via Supabase Auth.
 
@@ -36,8 +37,7 @@ export function safeNext(next: unknown): string | null {
 
 export async function currentUser(): Promise<User | null> {
   if (!DEMO_AUTH) return null; // the cookie holds only a user number that anyone can type
-  const id = Number((await cookies()).get(SESSION_COOKIE)?.value);
-  if (!Number.isInteger(id)) return null;
+  const id = formId((await cookies()).get(SESSION_COOKIE)?.value ?? null);
   return (await one<User>(
     "select id, cmu_account, display_name, role, can_edit_framework, student_code from app_user where id = $1", [id])) ?? null;
 }

@@ -309,5 +309,10 @@ const adminHtml45 = await (await get("/admin", admin)).text();
 check("admin exposes Spot the Scam demo reset and quick-fill",
   adminHtml45.includes("รีเซ็ตเกมนี้เพื่อเดโมเพิ่มเกมสด") && adminHtml45.includes("ใส่ตัวอย่าง Spot the Scam"));
 
+// what Postgres would refuse in an address or a cookie must not become a 500
+const oddOnes = await Promise.all([get("/admin?lg=a%00", admin), get("/instructor?course=99999999999999999999", insA), get("/instructor/students/a%00", insA),
+  get("/admin", "demo_user=99999999999999999999"), get("/demo-login?user=99999999999999999999")]);
+check("odd values in an address or a cookie never give a 500", oddOnes.every((r) => r.status < 500), oddOnes.map((r) => r.status).join());
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

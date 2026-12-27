@@ -3,11 +3,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_AUTH, one } from "@/lib/db";
 import { DEMO_PIN, SESSION_COOKIE, homeFor, safeNext, type Role } from "@/lib/auth";
+import { formId } from "@/lib/form";
 
 export async function loginAs(formData: FormData) {
   if (!DEMO_AUTH) redirect("/");
-  const id = Number(formData.get("user_id"));
-  const u = Number.isInteger(id) ? await one<{ id: number; role: Role }>("select id, role from app_user where id = $1", [id]) : undefined;
+  const u = await one<{ id: number; role: Role }>("select id, role from app_user where id = $1", [formId(formData.get("user_id"))]);
   if (!u) redirect("/?error=1");
   (await cookies()).set(SESSION_COOKIE, String(u.id), { httpOnly: true, sameSite: "lax", path: "/" });
   redirect(homeFor(u));
