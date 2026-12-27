@@ -194,7 +194,7 @@ export async function StudentReport({ participantId, courseId, viewer }: {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-3" title="แนวโน้มคะแนนรวม" sub={`ทุกรอบที่เล่นจบ${trendNote(r.course)}`}>
+        <Card className="lg:col-span-3" title="แนวโน้มคะแนนรวม" sub={`ทุกรอบที่เล่นจบ${trendNote(r.course)}${viewer === "student" ? "" : " · เล่นโจทย์เดิมซ้ำ คะแนนอาจเพิ่มเพราะจำโจทย์ได้ด้วย"}`}>
           {r.attempts.length > 1
             ? <TrendChart points={r.attempts.map((a) => ({ label: `รอบ ${a.no}`, total: a.total }))}
                 lines={r.course.result_format === "grade" ? [{ y: 80, label: "A" }, { y: 60, label: "C" }] : r.course.result_format === "su" ? [{ y: r.course.pass_mark, label: "S" }] : []} />
@@ -251,7 +251,7 @@ export async function StudentReport({ participantId, courseId, viewer }: {
       </Card>
 
       {r.attempts.length > 1 && (
-        <Card title="ทักษะรายรอบ" sub="ดูว่าทักษะไหนพัฒนาขึ้นหรือลดลงระหว่างรอบ · สีเขียว ≥ 80, เหลือง 60–79, แดง < 60">
+        <Card title="ทักษะรายรอบ" sub="ดูว่าคะแนนทักษะไหนเพิ่มหรือลดระหว่างรอบ · สีเขียว ≥ 80, เหลือง 60–79, แดง < 60">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-separate border-spacing-0.5 text-sm">
               <thead>
