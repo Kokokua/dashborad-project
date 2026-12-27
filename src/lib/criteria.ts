@@ -44,6 +44,9 @@ export async function saveCriteria(db: Q, o: { user: User; gameId: string; form:
   if (!reason || reason.length > MAX_REASON) return `ใส่เหตุผลที่แก้ 1–${MAX_REASON} ตัวอักษร`;
 
   await db.query("select 1 from game where id = $1 for no key update", [o.gameId]); // one change at a time, and no round is scored meanwhile
+  // the form carries every value of the page, so an old page would put back what somebody else has just changed
+  const [last] = await criteriaHistory(db, o.gameId, 1);
+  if (String(last?.id ?? 0) !== o.form.get("version")) return `${last?.who ?? "มีคน"} แก้เกณฑ์ของเกมนี้ไปแล้วหลังจากคุณเปิดหน้า ดูประวัติด้านล่าง แล้วแก้อีกครั้ง`;
   const topics = await criteriaTopics(db, o.gameId), mapping = await criteriaMapping(db, o.gameId);
   const skills = (await db.query<{ id: number; name: string; target: number }>(
     "select id, name, target_score::float8 as target from competency where game_id = $1 order by sort", [o.gameId])).rows;

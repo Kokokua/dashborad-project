@@ -489,7 +489,10 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
     for (const [k, v] of Object.entries(o)) f.set(k, v);
     return f;
   };
-  const saveC = (user: typeof staff2, o: Record<string, string>, reason = "ทดสอบ", gameId = "anest_sim") => db.transaction((tx) => saveCriteria(tx, { user, gameId, form: formWith(o), reason }));
+  const saveC = async (user: typeof staff2, o: Record<string, string>, reason = "ทดสอบ", gameId = "anest_sim") => {
+    const form = formWith({ version: String((await criteriaHistory(db, gameId, 1))[0]?.id ?? 0), ...o });
+    return db.transaction((tx) => saveCriteria(tx, { user, gameId, form, reason }));
+  };
   const totals = () => q("select attempt_id, total_score from attempt_result order by attempt_id").then((r) => JSON.stringify(r));
   const before = await totals(), stricter = { [`max_${npo.id}`]: String(npo.max! - 1) };
   need((await criteriaGames(db, staff2)).length > (await criteriaGames(db, uB)).length, "staff see every game, an instructor only their own");
@@ -504,6 +507,7 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await totals()) !== before, "every completed round is scored again");
   need((await saveC(uA, { [`max_${npo.id}`]: String(npo.max) }, "กลับค่าเดิม")) === null && (await totals()) === before, "an instructor with the right can set it back, and the scores return");
   need((await criteriaHistory(db, "anest_sim")).length === 2, "both changes are kept");
+  need((await saveC(uA, { ...stricter, version: "0" }, "หน้าเก่า"))?.includes("ไปแล้ว") && (await totals()) === before, "a page opened before somebody else's change cannot undo it");
   // who is told that scores were calculated again
   const { recentRescore } = await import("../src/lib/criteria");
   const told = async (of: "participant" | "course", id: string | number) => (await recentRescore(db, "anest_sim", of, id))?.reason;

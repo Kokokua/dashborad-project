@@ -95,6 +95,7 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
 
       <form action={saveFramework} className="mt-4 grid gap-4">
         <input type="hidden" name="game" value={GAME} />
+        <input type="hidden" name="version" value={history[0]?.id ?? 0} />
         <Card title="เป้าหมายของแต่ละทักษะ" sub="ใช้วาดวงเป้าหมายใน spider chart และนับว่าถึงเป้ากี่ทักษะ (ค่าเริ่มต้น 80 = ระดับ A)">
           <p className="mb-2 text-xs font-medium"><Swatch group="target" /> เป้าหมายทักษะ</p>
           <div className={`grid grid-cols-2 gap-3 rounded-lg border-l-4 p-3 sm:grid-cols-4 lg:grid-cols-7 ${GROUP.target.bg} ${GROUP.target.edge}`}>
