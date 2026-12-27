@@ -24,8 +24,7 @@
 ## วิธีเปิด
 
 ```bash
-pnpm build      # ครั้งแรกครั้งเดียว (ของ dashboard)
-pnpm demo       # dashboard http://localhost:3000 + เกม http://localhost:3001
+pnpm demo       # dashboard http://localhost:3000 + เกม http://localhost:3001 (ครั้งแรกติดตั้งและ build ให้เอง)
 ```
 
 บัญชีทดลอง: `679990101` ถึง `679990110` · PIN `1234` · เกมรับเฉพาะรหัสนักศึกษา (dashboard รับอีเมล CMU ได้ด้วย) · ต้องใช้ Node 22.9 ขึ้นไป

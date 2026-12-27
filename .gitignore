@@ -44,3 +44,8 @@ docs/.build/
 # data of `pnpm demo --keep`
 /.data/
 new-game-failed.png
+
+# reports, figures and videos stay out of the repository; the four files in docs/ are read by the app
+/docs/proposal/
+/docs/design/
+/docs/demo/
