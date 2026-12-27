@@ -9,6 +9,7 @@ import { rosterCourses } from "@/lib/roster";
 import { Card, PageTitle, Shell, fmtDateTime } from "@/components/ui";
 import { ADMIN_NAV } from "../admin/nav";
 import { INSTRUCTOR_NAV } from "../instructor/nav";
+import { Submit } from "@/components/submit";
 
 const STATUS: Record<Status, { label: string; cls: string }> = {
   waiting: { label: "รอ", cls: "bg-[#fbeed6] text-warn" },
@@ -59,7 +60,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
                 </select>
               </label>
               <label className="grid gap-1 text-sm">อยากให้ช่วยอะไร<textarea name="body" rows={3} required maxLength={MAX_REQUEST} className={field} /></label>
-              <button className="justify-self-start rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">ส่งคำขอ</button>
+              <Submit className="justify-self-start rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">ส่งคำขอ</Submit>
             </form>
           </Card>
         )}
@@ -92,7 +93,7 @@ function RequestRow({ r, staff }: { r: StaffRequest; staff: boolean }) {
               {STATUSES.map((s) => <label key={s} className="flex items-center gap-2"><input type="radio" name="status" value={s} defaultChecked={s === r.status} className="accent-accent" />{STATUS[s].label}</label>)}
             </fieldset>
             <label className="grid gap-1">คำตอบถึงผู้สอน (ไม่บังคับ)<textarea name="answer" rows={2} maxLength={MAX_REQUEST} defaultValue={r.answer ?? ""} className={field} /></label>
-            <button className="justify-self-start rounded-lg bg-accent px-4 py-1.5 font-medium text-white hover:opacity-90">บันทึก</button>
+            <Submit className="justify-self-start rounded-lg bg-accent px-4 py-1.5 font-medium text-white hover:opacity-90">บันทึก</Submit>
           </form>
         </details>
       )}

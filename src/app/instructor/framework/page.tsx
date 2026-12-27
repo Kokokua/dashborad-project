@@ -3,19 +3,18 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { MAX_REASON, criteriaGames, criteriaHistory, criteriaMapping, criteriaTopics, mayEditCriteria, saveCriteria, type CriteriaChange, type CriteriaTopic } from "@/lib/criteria";
 import { atomic, getDb } from "@/lib/db";
-import { clearFrameworkCache } from "@/lib/ingest";
 import Link from "next/link";
 import { getCompetencies, getPhases } from "@/lib/queries";
 import { Card, PageTitle, Shell, fmtDateTime } from "@/components/ui";
 import { ADMIN_NAV } from "../../admin/nav";
 import { INSTRUCTOR_NAV } from "../nav";
+import { Submit } from "@/components/submit";
 
 async function saveFramework(form: FormData) {
   "use server";
   const user = await requireRole("instructor", "admin");
   const gameId = String(form.get("game") ?? "");
-  // the finally: if scoring throws halfway, the cache must not keep the criteria that were just rolled back
-  const error = await atomic((tx) => saveCriteria(tx, { user, gameId, form, reason: String(form.get("reason") ?? "") })).finally(clearFrameworkCache);
+  const error = await atomic((tx) => saveCriteria(tx, { user, gameId, form, reason: String(form.get("reason") ?? "") }));
   if (!error) revalidatePath("/", "layout");
   redirect(`/instructor/framework?game=${encodeURIComponent(gameId)}&${error ? `error=${encodeURIComponent(error)}` : "saved=1"}`);
 }
@@ -32,8 +31,8 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
     return <Shell user={user} nav={nav}><Card><p className="text-muted">ยังไม่มีเกมในรายวิชาที่คุณสอน · รอเจ้าหน้าที่เพิ่มคุณเป็นผู้สอนของ section</p></Card></Shell>;
   }
   const GAME = game.id;
-  const [phases, comps, topics, mapping, history] = await Promise.all([
-    getPhases(GAME), getCompetencies(GAME), criteriaTopics(db, GAME), criteriaMapping(db, GAME), criteriaHistory(db, GAME)]);
+  const history = await criteriaHistory(db, GAME); // first: a save in between then makes this page too old, instead of hiding that save
+  const [phases, comps, topics, mapping] = await Promise.all([getPhases(GAME), getCompetencies(GAME), criteriaTopics(db, GAME), criteriaMapping(db, GAME)]);
   // mapping weight shown as 10–100 %, stored as 0.1–1 (relative influence inside the skill average)
   const mapPct = new Map(mapping.map((m) => [`${m.topic_id}_${m.competency_id}`, Math.round(m.weight * 100)]));
   const depth = (t: CriteriaTopic) => (t.parent_id == null ? 0 : 1);
@@ -97,6 +96,7 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
 
       <form action={saveFramework} className="mt-4 grid gap-4">
         <input type="hidden" name="game" value={GAME} />
+        <input type="hidden" name="version" value={history[0]?.id ?? 0} />
         <Card title="เป้าหมายของแต่ละทักษะ" sub="ใช้วาดวงเป้าหมายใน spider chart และนับว่าถึงเป้ากี่ทักษะ (ค่าเริ่มต้น 80 = ระดับ A)">
           <p className="mb-2 text-xs font-medium"><Swatch group="target" /> เป้าหมายทักษะ</p>
           <div className={`grid grid-cols-2 gap-3 rounded-lg border-l-4 p-3 sm:grid-cols-4 lg:grid-cols-7 ${GROUP.target.bg} ${GROUP.target.edge}`}>
@@ -175,12 +175,12 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
               เหตุผลที่แก้
               <input name="reason" required maxLength={MAX_REASON} placeholder="เช่น อาจารย์ผู้สอนขอให้เข้มขึ้น" className="min-w-0 grow basis-52 rounded border border-field bg-surface px-2 py-1.5" />
             </label>
-            <button className="rounded-lg bg-accent px-5 py-2 font-medium text-white hover:opacity-90">บันทึกและคำนวณใหม่</button>
+            <Submit className="rounded-lg bg-accent px-5 py-2 font-medium text-white hover:opacity-90">บันทึกและคำนวณใหม่</Submit>
           </div>
         )}
       </form>
 
-      <Card className="mt-4" title="ประวัติการแก้เกณฑ์" sub="ใครแก้ เมื่อไร เพราะอะไร และค่าก่อนหลัง · แก้หรือลบประวัติไม่ได้">
+      <Card className="mt-4" title="ประวัติการแก้เกณฑ์" sub="ใครแก้ เมื่อไร เพราะอะไร และค่าก่อนหลัง · แก้หรือลบประวัติจากหน้านี้ไม่ได้">
         {history.length === 0 ? <p className="text-sm text-muted">ยังไม่เคยแก้ ใช้ค่าตั้งต้นอยู่</p>
           : <ul className="grid gap-2">{history.map((h) => <HistoryRow key={h.id} h={h} />)}</ul>}
       </Card>

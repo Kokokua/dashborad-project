@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { one } from "@/lib/db";
 import { formId, isUuid } from "@/lib/form";
 import { attemptTrace, instructorCanSeeAttempt, participantForUser } from "@/lib/queries";
+import { CriteriaNote } from "@/components/criteria-note";
 import { Card, GradeBadge, More, PageTitle, ScoreBar, Shell, fmt, fmtDateTime } from "@/components/ui";
 import { ADMIN_NAV } from "../../admin/nav";
 import { INSTRUCTOR_NAV } from "../../instructor/nav";
@@ -95,6 +96,7 @@ export default async function AttemptTrace({ params, searchParams }: { params: P
             <span className="text-2xl font-semibold tabular">{fmt(t.total)}</span><GradeBadge grade={t.grade} /></div>
         )} />
 
+      <CriteriaNote gameId={t.game_id} of="attempt" id={t.attempt_id} viewer={user.role === "student" ? "student" : "staff"} />
       {r.no != null && r.of > 1 && (
         <nav aria-label="เลือกรอบ" className="no-print mb-3 flex flex-wrap gap-2 text-sm">
           {r.prev

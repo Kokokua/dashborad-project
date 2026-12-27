@@ -74,6 +74,18 @@ if (!dry.ok || !dry.dryRun || dry.summary.topics !== 7 || dry.summary.skills !==
   throw new Error(`dry run wrong or it wrote rows: ${JSON.stringify({ dry, beforeDry, after: await countFor() })}`);
 }
 console.log(`ok: checking a template first writes nothing and reports ${dry.summary.phases} phases, ${dry.summary.topics} topics, ${dry.summary.skills} skills, ${dry.summary.links} links`);
+// what the import cannot store, or would silently leave out, is already found by the check
+const [ph, sample] = [tpl.phases[0], tpl.phases[0].topics[0]];
+const withTopic = (x: object) => ({ ...tpl, phases: [{ ...ph, topics: [...ph.topics, x] }, ...tpl.phases.slice(1)] });
+const nested = (code: string, children?: object[]) => (children ? { code, name: code, children } : { ...sample, code });
+for (const [what, t] of Object.entries({
+  "phase twice": { ...tpl, phases: [...tpl.phases, { ...ph, topics: [nested("other")] }] }, "activity twice": { ...tpl, activities: [tpl.activities[0], tpl.activities[0]] },
+  "grade twice": { ...tpl, grade_scale: [{ grade: "A", min: 80 }, { grade: "A", min: 0 }] }, "skill twice": { ...tpl, mapping: { ...tpl.mapping, [sample.code]: ["x", "x"].map(() => tpl.competencies[0].code) } },
+  "a misspelt field": withTopic({ ...nested("other"), wieght: 2 }), "three levels": withTopic(nested("a", [nested("b", [nested("c")])])), "a weight that breaks the sums": withTopic({ ...nested("other"), weight: 1e307 }), "a code named __proto__": withTopic(nested("__proto__")), "a NUL": { ...tpl, game: { ...tpl.game, name: "a\u0000" } },
+})) if ((await importFramework(db, t, { dryRun: true })).ok) throw new Error(`the check accepted a template with ${what}`);
+const loose = await importFramework(db, { ...withTopic(nested("other")), competencies: [...tpl.competencies, { code: "lonely", name: "lonely" }] }, { dryRun: true });
+if (dry.summary.warnings.length || !loose.ok || loose.summary.warnings.length !== 2) throw new Error("a topic without a skill, or a skill without a topic, should give a warning and nothing else");
+console.log("ok: the check finds repeated codes, misspelt fields and a third level, and warns about topics and skills that are not connected");
 const imp = await importFramework(db, tpl);
 if (!imp.ok) throw new Error("template import failed: " + imp.errors.join("; "));
 const again = await importFramework(db, tpl);
@@ -125,6 +137,33 @@ if (noId.ok || !("reason" in noId && noId.reason.includes("event_id")) || farAhe
   throw new Error(`event_id / future date rule failed: ${JSON.stringify({ noId, farAhead, drift })}`);
 }
 console.log("ok: an event without event_id is refused, a date 2 days ahead is refused, 1 hour ahead is accepted");
+
+// Only what the scoring and the trace use is kept, whatever a game adds, and a long text cannot fill the log (T-4)
+const extra = { ...strictBase, participant: { student_code: "679990003" }, activity: "spot_the_scam:sms", attempt: crypto.randomUUID(), occurred_at: inHours(0) };
+const extraActivity = String((await q("select code from activity where game_id = 'spot_the_scam' limit 1"))[0].code);
+const scamTopic = String((await q("select code from topic where game_id = 'spot_the_scam' and metric is not null limit 1"))[0].code);
+for (const [event, payload] of [["attempt_started", { name: "ชื่อจริง", topic: "x" }], ["topic_completed", { topic: scamTopic, value: 1, student_code: "679990003" }],
+  ["attempt_completed", { duration_sec: 60, email: "a@mock.cmu.ac.th" }]] as const) {
+  const r = await ingestEvent(db, "spot_the_scam", { ...extra, activity: extraActivity, event, event_id: event, payload });
+  if (!r.ok) throw new Error(`an extra field must not refuse the event: ${r.reason}`);
+}
+const kept = (await q(`select payload from event where attempt_id = '${extra.attempt}' order by id`)).map((r) => JSON.stringify((r as { payload: unknown }).payload)).join(" ");
+await ingestEvent(db, "spot_the_scam", { ...extra, activity: extraActivity, attempt: crypto.randomUUID(), event: "topic_completed", event_id: "long", payload: { topic: "x".repeat(100_000), value: 1 } });
+const longest = Number((await q("select max(length(reason))::int n from ingest_log"))[0].n);
+if (/ชื่อจริง|679990003|email/.test(kept) || !kept.includes('"value":1') || !kept.includes('"duration_sec":60') || longest > 300) throw new Error(`payload or log keeps too much: ${kept} · longest reason ${longest}`);
+console.log("ok: extra payload fields are accepted but not stored, and a reason in the log is at most 300 characters");
+
+// A student who is not in any section of the game yet: the round is kept, the log says why no instructor sees it, once per round (T-9)
+const loner = String((await q(`select u.student_code from app_user u join participant p on p.user_id = u.id where u.role = 'student'
+  and not exists (select 1 from enrollment e join course c on c.id = e.course_id where e.participant_id = p.id and c.game_id = 'spot_the_scam') order by u.id limit 1`))[0].student_code);
+const notes = async () => Number((await q("select count(*)::int n from ingest_log where status = 'accepted' and reason like 'ผู้เรียนยังไม่อยู่ใน section%'"))[0].n);
+const notesBefore = await notes();
+for (const [code, attempt] of [[loner, crypto.randomUUID()], ["679990003", crypto.randomUUID()]]) for (const event of ["attempt_started", "attempt_completed"]) {
+  const r = await ingestEvent(db, "spot_the_scam", { participant: { student_code: code }, activity: extraActivity, attempt, event, event_id: event, occurred_at: inHours(0), payload: {} });
+  if (!r.ok) throw new Error(r.reason);
+}
+if ((await notes()) - notesBefore !== 1) throw new Error("a round of a student outside every section must be noted once, a normal round never");
+console.log("ok: a round of a student who is not in a section yet is kept and noted in the log");
 
 // Spot the Scam demo game: own 3 skills, a class with strong and weak players, audience accounts not yet played (R-29)
 const scamSkills = Number((await q(`select count(*)::int n from competency where game_id = 'spot_the_scam'`))[0].n);
@@ -187,6 +226,37 @@ if (scoredEarly !== 0 || openStatus.status === "completed" || !scoredLater) {
 }
 console.log(`ok: an open round has no score; continuing it with the same attempt id and completing it scores it (${scoredLater.t})`);
 
+// E-14: events that arrive after the end of the round: the score follows the times of the events, not the order of arrival.
+{
+  const id = crypto.randomUUID(), end = Date.now() - 60_000;
+  const ev = (event: string, event_id: string, payload: object, secondsFromEnd: number) => ({ participant: { student_code: "679990120" }, activity: "spot_the_scam:main", attempt: id, event, event_id,
+    occurred_at: new Date(end + secondsFromEnd * 1000).toISOString(), payload });
+  const send = async (...a: Parameters<typeof ev>) => (await ingestEvent(db, "spot_the_scam", ev(...a))).ok;
+  const total = async () => (await q(`select total_score::float8 t from attempt_result where attempt_id = '${id}'`) as { t: number }[])[0]?.t ?? null;
+  const topic = (code: string, value: number, at: number, eventId = `topic-${code}`) => send("topic_completed", eventId, { topic: code, value }, at);
+  await send("attempt_completed", "end", {}, 0); // the end overtakes everything else
+  const empty = await total();
+  const filled = [await send("attempt_started", "start", {}, -50), await topic("sms_bank", 0, -40), await topic("sms_parcel", 0, -35), await topic("sms_invest", 0, -30), await topic("web_url", 0, -25), await topic("web_redflag", 0, -20)];
+  const gap = await total();
+  filled.push(await topic("respond_order", 3, -10));
+  const full = await total();
+  const refused = [await topic("web_url", 3, 30, "after-the-end"), await send("attempt_completed", "end-2", {}, -1)];
+  const older = [await topic("sms_bank", 2, -45, "older"), await total()], newer = [await topic("sms_bank", 2, -5, "newer"), await total()]; // the last value in game time wins, as in order
+  if (empty !== null || !filled.every(Boolean) || gap !== 83 || full !== 100 || refused.some(Boolean) || older.join() !== "true,100" || newer.join() !== "true,83") {
+    throw new Error(`late events handled wrong: ${JSON.stringify({ empty, filled, gap, full, refused, older, newer })}`);
+  }
+  console.log("ok: a round scores the same whatever the order of arrival; an event dated after the end is refused");
+}
+
+{
+  // the score of a phase follows the weights, like the total
+  const { phaseScores } = await import("../src/lib/queries");
+  const t = (topic_id: number, phase_id: number, score: number | null, weight: number, parent_id: number | null = null) => ({ topic_id, phase_id, score, weight, parent_id }) as Parameters<typeof phaseScores>[0][number];
+  const p = phaseScores([t(1, 1, 100, 1), t(2, 1, 0, 3), t(3, 1, 50, 9, 2), t(4, 2, null, 1)]);
+  if (p.get(1) !== 25 || p.get(2) !== null) throw new Error(`phase score ignores the weights: ${JSON.stringify([...p])}`);
+  console.log("ok: phase scores use the weights of the main topics");
+}
+
 // P-25: value must be a JSON number; an attempt id from another game is refused
 const typeAtt = crypto.randomUUID();
 const typed = (value: unknown) => ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990121" }, activity: "spot_the_scam:main",
@@ -240,6 +310,28 @@ const arrTopic = await ingestEvent(db, "spot_the_scam", { participant: { student
 if (arrTopic.ok) throw new Error("a topic given as an array was accepted");
 console.log("ok: a topic given as an array is refused");
 
+// a value outside the range is kept (more mistakes are possible) but answered with a warning: a game may be sending points
+const outside = async (value: number, topic = "sms_bank") => ingestEvent(db, "spot_the_scam", { participant: { student_code: "679990121" }, activity: "spot_the_scam:main",
+  attempt: crypto.randomUUID(), event: "topic_completed", event_id: "range", occurred_at: new Date().toISOString(), payload: { topic, value } });
+const [far, edge, perfect] = [await outside(90), await outside(2), await outside(0, "respond_order")]; // respond_order starts at 3: fewer is a perfect answer
+if (!far.ok || !far.warning?.includes("0–2") || !edge.ok || edge.warning || !perfect.ok || perfect.warning) throw new Error(`range warning wrong: ${JSON.stringify({ far, edge, perfect })}`);
+console.log("ok: a value above the range is stored with a warning, a perfect one without");
+
+// what Postgres cannot store must be refused: an error answers 500, and the game would send the same event for ever
+const storable = { participant: { student_code: "679990121" }, activity: "spot_the_scam:main", attempt: crypto.randomUUID(), event: "topic_completed", event_id: "nul", occurred_at: new Date().toISOString(), payload: { topic: "sms_bank", value: 1 } };
+for (const odd of [{ participant: { student_code: "6\u0000" } }, { activity: "a\u0000" }, { event_id: "a\u0000" }, { event_id: "a\ud800" }, { payload: { topic: "a\u0000", value: 1 } }, { occurred_at: "0000-01-01T00:00:00Z" }]) {
+  if ((await ingestEvent(db, "spot_the_scam", { ...storable, ...odd })).ok) throw new Error(`accepted: ${JSON.stringify(odd)}`);
+}
+// a phone may write the attempt id in capitals, and a clock may carry an offset that Postgres does not know
+const capitals = crypto.randomUUID().toUpperCase();
+for (const event of ["attempt_started", "topic_completed", "attempt_completed"]) {
+  const r = await ingestEvent(db, "spot_the_scam", { ...storable, attempt: capitals, event, event_id: event, occurred_at: "2026-12-20T03:00:00+23:00" });
+  if (!r.ok) throw new Error(`refused: ${r.reason}`);
+}
+if ((await q(`select 1 from attempt_result where attempt_id = '${capitals}'`)).length !== 1) throw new Error("a round with a capital attempt id has no score");
+await q(`delete from attempt where id = '${capitals}'`);
+console.log("ok: characters and dates that Postgres cannot store are refused with a reason; capital ids and odd offsets are stored");
+
 // P-27: best and average in the overview/CSV and the "all rounds" CSV agree with the student page (this game's rounds only)
 const { courseRounds } = await import("../src/lib/queries");
 const row27 = await rowFor();
@@ -286,7 +378,7 @@ if (afterParts !== beforeParts || afterEnroll !== beforeEnroll || !unlinkedList.
 console.log("ok: unlinked 679990199 does not add participant/enrollment, appears in admin unlinked list, and Event API rejects it");
 
 // P-45a: demo reset removes only Spot the Scam framework/key/attempts/logs (refuses anest_sim),
-// keeps courses/enrollments and anest_sim intact, and re-importing + ingesting works (proving lookup cache is cleared).
+// keeps courses/enrollments and anest_sim intact, and re-importing + ingesting works (nothing of the old framework is remembered).
 const { resetDemoGameFramework } = await import("../src/lib/import-framework");
 const { readFileSync } = await import("node:fs");
 const refusedAnest = await resetDemoGameFramework(db, "anest_sim");
@@ -424,7 +516,10 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
     for (const [k, v] of Object.entries(o)) f.set(k, v);
     return f;
   };
-  const saveC = (user: typeof staff2, o: Record<string, string>, reason = "ทดสอบ", gameId = "anest_sim") => db.transaction((tx) => saveCriteria(tx, { user, gameId, form: formWith(o), reason }));
+  const saveC = async (user: typeof staff2, o: Record<string, string>, reason = "ทดสอบ", gameId = "anest_sim") => {
+    const form = formWith({ version: String((await criteriaHistory(db, gameId, 1))[0]?.id ?? 0), ...o });
+    return db.transaction((tx) => saveCriteria(tx, { user, gameId, form, reason }));
+  };
   const totals = () => q("select attempt_id, total_score from attempt_result order by attempt_id").then((r) => JSON.stringify(r));
   const before = await totals(), stricter = { [`max_${npo.id}`]: String(npo.max! - 1) };
   need((await criteriaGames(db, staff2)).length > (await criteriaGames(db, uB)).length, "staff see every game, an instructor only their own");
@@ -439,6 +534,19 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   need((await totals()) !== before, "every completed round is scored again");
   need((await saveC(uA, { [`max_${npo.id}`]: String(npo.max) }, "กลับค่าเดิม")) === null && (await totals()) === before, "an instructor with the right can set it back, and the scores return");
   need((await criteriaHistory(db, "anest_sim")).length === 2, "both changes are kept");
+  need((await saveC(uA, { ...stricter, version: "0" }, "หน้าเก่า"))?.includes("ไปแล้ว") && (await totals()) === before, "a page opened before somebody else's change cannot undo it");
+  // who is told that scores were calculated again
+  const { recentRescore } = await import("../src/lib/criteria");
+  const told = async (of: "participant" | "course", id: string | number) => (await recentRescore(db, "anest_sim", of, id))?.reason;
+  const [player, empty] = [(await q("select participant_id as id from attempt a join activity ac on ac.id = a.activity_id where ac.game_id = 'anest_sim' and a.status = 'completed' limit 1"))[0] as { id: string },
+    (await q("insert into course (code, name, section, term, game_id) values ('NEWS', 'x', '1', '2/2569', 'anest_sim') returning id"))[0] as { id: number }];
+  need((await told("participant", player.id)) === "กลับค่าเดิม" && (await told("course", 1)) === "กลับค่าเดิม" && (await told("course", empty.id)) === undefined, "the learner and the section with older rounds are told, an empty section is not");
+  await q("update criteria_change set changed_at = now() - interval '15 days'");
+  need((await told("course", 1)) === undefined, "after 14 days it is no longer news");
+  const skill = (await q("select id, target_score::float8 as t from competency where game_id = 'anest_sim' order by sort limit 1"))[0] as { id: number; t: number };
+  need((await saveC(staff2, { [`t_${skill.id}`]: String(skill.t - 5) }, "ลดเป้าหมาย")) === null && (await told("course", 1)) === undefined, "a new target moves no score, so nobody is told");
+  need((await saveC(staff2, { [`t_${skill.id}`]: String(skill.t) }, "กลับเป้าหมายเดิม")) === null, "target back");
+  await q(`delete from course where id = ${empty.id}`);
   const pid = async (code: string) => ((await q(`select p.id from participant p join app_user u on u.id = p.user_id where u.student_code = '${code}'`))[0] as { id: string }).id;
   const [s3, s30] = [await pid("679990003"), await pid("679990030")]; // section 1 and section 2 of Anest
   // a round that ends without a single topic has no score: it must not hide the student's last scored round from the class pages
@@ -509,17 +617,27 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   console.log("ok: CSV import is for own sections, all-or-nothing, adds a file once, and scores like the Event API");
   console.log("ok: requests go from an instructor to staff, with a status and one answer, and stay between them");
   // a student in two sections of the same game: the score trace follows the section it was opened from
-  const { attemptTrace } = await import("../src/lib/queries");
+  const { attemptTrace, dataViewers } = await import("../src/lib/queries");
+  const seenBy = await dataViewers(s3, "anest_sim");
   await addTo(uB, anes2, "679990003"); await set({ format: "su", passMark: 70 });
   const last3 = ((await q(`select a.id from attempt a join attempt_result r on r.attempt_id = a.id join activity ac on ac.id = a.activity_id where a.participant_id = '${s3}' and ac.game_id = 'anest_sim' order by a.completed_at desc limit 1`))[0] as { id: string }).id;
   const [t1, t2, t0] = [await attemptTrace(last3, anes1), await attemptTrace(last3, anes2), await attemptTrace(last3, ge1)];
   need(/^[A-F]$/.test(t1!.grade!) && /^[SU]$/.test(t2!.grade!) && t2!.course_id === anes2 && t0!.course_id === anes1, "A–F in section 1, S/U in section 2, and a section of another game is ignored");
   need((await attemptTrace(last3, anes1, insB))!.course_id === anes2, "an instructor gets the format of a section they teach");
+  need(seenBy.length === 1 && (await dataViewers(s3, "anest_sim")).length === 2, "the student page names every instructor who can see the rounds, also of a second section");
   await withdrawStudent(db, { user: uB, courseId: anes2, studentCode: "679990003" }); await set({ format: "grade", passMark: 60 });
   console.log("ok: staff make sections, instructor accounts and the edit right; rosters are all-or-nothing, own sections only, and withdrawing keeps the rounds");
   console.log("ok: criteria changes need the right and a reason; the history has who, why, before and after; scores follow");
 
   need((await commentsFor(db, s3, anes1)).length === 1 && (await commentsFor(db, s3, ge1)).length === 0, "a comment belongs to one course");
+  {
+    const { afterComment, latestComments } = await import("../src/lib/comments");
+    const [here, there] = [await latestComments(db, anes1), await latestComments(db, ge1)];
+    need(here.has(s3) && !there.has(s3), "the follow-up list knows the last comment of its own section only");
+    const [at, before, after] = ["2026-12-20T10:00:00Z", "2026-12-19T10:00:00Z", "2026-12-21T10:00:00Z"];
+    need(afterComment({ created_at: at, read_at: null }, before) === "ยังไม่อ่าน" && afterComment({ created_at: at, read_at: after }, before) === "อ่านแล้ว"
+      && afterComment({ created_at: at, read_at: null }, after) === "เล่นอีกรอบแล้ว" && afterComment({ created_at: at, read_at: null }, null) === "ยังไม่อ่าน", "status after a comment");
+  }
   need((await addComment(db, { userId: insB, courseId: anes1, participantId: s3, body: "x" })) !== null, "only an instructor of the course can comment");
   need((await addComment(db, { userId: insA, courseId: anes1, participantId: s30, body: "x" })) !== null, "only to a student of that section");
   need((await addComment(db, { userId: insB, courseId: anes2, participantId: s30, body: "  " })) !== null
@@ -551,11 +669,16 @@ console.log(`ok: demo reset refuses anest_sim, resets spot_the_scam keeping 3 co
   await first.query("update app_user set display_name = 'แก้แล้ว' where student_code = '679990003'");
   const count = async (d: typeof first) => (await d.query<{ n: number }>("select count(*)::int as n from event")).rows[0].n;
   const n = await count(first);
+  const setKey = (id: string, key: string) => first.query("update game set status = 'active', api_key_hash = $2, api_key_hint = 'test' where id = $1", [id, sha256(key)]);
+  await setKey("anest_sim", "demo-anest-sim-key-0001"); // as a folder filled by `pnpm demo --keep`
+  await setKey("spot_the_scam", "sk_issued_by_staff");
   await first.close();
   const second = await openDb(dir);
   const name = (await second.query<{ display_name: string }>("select display_name from app_user where student_code = '679990003'")).rows[0].display_name;
   if (name !== "แก้แล้ว" || (await count(second)) !== n) throw new Error("data in a folder was not kept, or the sample data went in twice");
+  const open = (await second.query<{ id: string }>("select id from game where api_key_hash is not null")).rows.map((r) => r.id).join();
+  if (open !== "spot_the_scam") throw new Error(`without DEMO_AUTH only the key from staff may work, not ${open}`);
   await second.close();
   rmSync(dir, { recursive: true, force: true });
-  console.log("ok: data in a folder survives a restart, and the sample data goes in only once");
+  console.log("ok: data in a folder survives a restart, and the sample data goes in only once; without DEMO_AUTH the known sample key stops working");
 }

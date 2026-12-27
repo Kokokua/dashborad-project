@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SkillExplorer, TrendChart } from "./charts";
+import { CriteriaNote } from "./criteria-note";
 import { Card, GradeBadge, ScoreBar, Stat, band, fmt, fmtDate } from "./ui";
 import {
   MIN_COHORT, cohortVisible, getCompetencies, getMapping, getPhases, phaseScores, studentReport, type TopicScore,
@@ -89,6 +90,8 @@ export async function StudentReport({ participantId, courseId, viewer }: {
       .slice(0, 3);
 
   return (
+    <>
+    <CriteriaNote gameId={r.course.game_id} of="participant" id={participantId} viewer={viewer === "student" ? "student" : "staff"} />
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="คะแนนรอบล่าสุด" value={fmt(r.latest.total)} hint={<>
@@ -191,7 +194,7 @@ export async function StudentReport({ participantId, courseId, viewer }: {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-3" title="แนวโน้มคะแนนรวม" sub={`ทุกรอบที่เล่นจบ${trendNote(r.course)}`}>
+        <Card className="lg:col-span-3" title="แนวโน้มคะแนนรวม" sub={`ทุกรอบที่เล่นจบ${trendNote(r.course)}${viewer === "student" ? "" : " · เล่นโจทย์เดิมซ้ำ คะแนนอาจเพิ่มเพราะจำโจทย์ได้ด้วย"}`}>
           {r.attempts.length > 1
             ? <TrendChart points={r.attempts.map((a) => ({ label: `รอบ ${a.no}`, total: a.total }))}
                 lines={r.course.result_format === "grade" ? [{ y: 80, label: "A" }, { y: 60, label: "C" }] : r.course.result_format === "su" ? [{ y: r.course.pass_mark, label: "S" }] : []} />
@@ -226,8 +229,8 @@ export async function StudentReport({ participantId, courseId, viewer }: {
             return (
               <li key={c.id}>
                 <details>
-                  <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_9rem_6.5rem] items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-bg">
-                    <span className="min-w-0 break-words"><span className="font-medium">{c.name}</span> <span className="text-xs text-muted">{c.name_en}</span></span>
+                  <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-x-3 rounded-md sm:grid-cols-[minmax(0,1fr)_9rem_6.5rem] px-1 py-1 text-sm hover:bg-bg">
+                    <span className="col-span-2 min-w-0 break-words sm:col-span-1"><span className="font-medium">{c.name}</span> <span className="text-xs text-muted">{c.name_en}</span></span>
                     <ScoreBar score={score} />
                     <span className={`text-right text-xs tabular ${gap != null && gap > 0 ? "text-bad" : "text-good"}`}>
                       {gap == null ? "–" : gap > 0 ? `ขาดอีก ${fmt(gap)} (เป้า ${fmt(c.target)})` : `ถึงเป้า ${fmt(c.target)}`}
@@ -248,7 +251,7 @@ export async function StudentReport({ participantId, courseId, viewer }: {
       </Card>
 
       {r.attempts.length > 1 && (
-        <Card title="ทักษะรายรอบ" sub="ดูว่าทักษะไหนพัฒนาขึ้นหรือลดลงระหว่างรอบ · สีเขียว ≥ 80, เหลือง 60–79, แดง < 60">
+        <Card title="ทักษะรายรอบ" sub="ดูว่าคะแนนทักษะไหนเพิ่มหรือลดระหว่างรอบ · สีเขียว ≥ 80, เหลือง 60–79, แดง < 60">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-separate border-spacing-0.5 text-sm">
               <thead>
@@ -318,6 +321,7 @@ export async function StudentReport({ participantId, courseId, viewer }: {
         </div>
       </Card>
     </div>
+    </>
   );
 }
 

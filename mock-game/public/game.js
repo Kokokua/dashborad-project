@@ -358,7 +358,7 @@ async function start() {
   starting = true;
   setTimeout(() => { starting = false; }, 1500);
   attempt = { id: crypto.randomUUID(), values: {}, failed: 0 };
-  await send("attempt_started", { device: "web" }, "start");
+  await send("attempt_started", {}, "start");
   smsScreen(0, {});
 }
 

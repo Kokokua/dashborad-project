@@ -35,7 +35,7 @@ export default async function EventApiDocs() {
         <Card title="สรุปสั้นสำหรับทีมเกม">
           <ul className="ml-5 grid list-disc gap-1 text-sm">
             <li>เกมออกแบบหน้าจอและวิธีเล่นเองได้ทั้งหมด dashboard ขอแค่ข้อมูล 3 ชนิด: เริ่มรอบ, จบหัวข้อ (จำนวนครั้งที่ผิดหรือย้าย), จบรอบ</li>
-            <li>คะแนนคิดเมื่อได้ <code className="font-mono">attempt_completed</code> เท่านั้น รอบที่ยังไม่จบไม่นับและไม่แสดงใน dashboard</li>
+            <li>คะแนนคิดเมื่อได้ <code className="font-mono">attempt_completed</code> รอบที่ยังไม่จบไม่นับและไม่แสดงใน dashboard · event ที่เกิดก่อนจบรอบแต่มาถึงช้า ระบบคิดคะแนนรอบนั้นใหม่ให้</li>
             <li>ผู้เล่นออกกลางคันแล้วกลับมาเล่นต่อได้ โดยเกมส่ง event ต่อด้วย <code className="font-mono">attempt</code> id เดิม</li>
             <li>ทุก event ต้องมี <code className="font-mono">event_id</code> (ไม่ซ้ำในรอบเดียว) · เน็ตหลุดแล้วส่งซ้ำด้วย <code className="font-mono">event_id</code> เดิมได้ปลอดภัย ระบบไม่บันทึกซ้ำ</li>
             <li>ส่งย้อนหลังได้ แต่ <code className="font-mono">occurred_at</code> ห้ามเกินเวลาปัจจุบันไปมากกว่า 1 วัน</li>

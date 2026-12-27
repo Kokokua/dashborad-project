@@ -4,6 +4,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
+process.env.DEMO_AUTH = "1"; // sign-in without real accounts, for this laptop only
 if (process.argv.includes("--keep")) process.env.DB_DIR ??= ".data/db";
 
 const run = (name, cmd) => {

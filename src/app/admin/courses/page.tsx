@@ -9,6 +9,7 @@ import { atomic, getDb } from "@/lib/db";
 import { formId } from "@/lib/form";
 import { Card, PageTitle, Shell } from "@/components/ui";
 import { ADMIN_NAV } from "../nav";
+import { Submit } from "@/components/submit";
 
 const input = "w-full min-w-0 rounded border border-field bg-surface px-2 py-1.5 text-sm";
 const button = "justify-self-start rounded-lg bg-accent px-4 py-1.5 text-sm font-medium text-white hover:opacity-90";
@@ -97,7 +98,7 @@ export default async function CoursesPage({ searchParams }: { searchParams: Prom
             <form action={newInstructor} className="mt-2 grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm">ชื่อ<input name="name" required maxLength={100} className={input} /></label>
               <label className="grid gap-1 text-sm">อีเมล (สมมติ)<input name="email" type="email" required placeholder="instructor.c@mock.cmu.ac.th" className={input} /></label>
-              <button className={button}>เพิ่มผู้สอน</button>
+              <Submit className={button}>เพิ่มผู้สอน</Submit>
             </form>
           </details>
         </Card>
@@ -126,7 +127,7 @@ function CourseForm({ course: c, games, people }: { course?: CourseAdminRow; gam
           <label key={p.id} className="flex items-center gap-2"><input type="checkbox" name="instructor" value={p.id} defaultChecked={c?.instructors.includes(p.id)} className="size-4 accent-accent" />{p.display_name}</label>
         ))}
       </fieldset>
-      <button className={button}>{c ? "บันทึก" : "สร้าง section"}</button>
+      <Submit className={button}>{c ? "บันทึก" : "สร้าง section"}</Submit>
     </form>
   );
 }

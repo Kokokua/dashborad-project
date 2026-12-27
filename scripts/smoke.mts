@@ -1,5 +1,5 @@
 // HTTP smoke test of a running dashboard (P-05): pages per role, CMU login, trace access, Event API, CSV.
-// Start the dashboard first (`pnpm start` or `pnpm demo`), then:  pnpm smoke [--url http://localhost:3000]
+// Start the dashboard first (`pnpm demo`; with `pnpm start` it checks that nobody can sign in), then:  pnpm smoke [--url http://localhost:3000]
 // Writes one round for 679990110 (an audience account) and 2 rejected rows in the admin ingest log;
 // run it before the audience plays, or restart the server afterwards to reset the data.
 const i = process.argv.indexOf("--url");
@@ -18,6 +18,24 @@ const get = (path: string, cookie = "") => fetch(URL + path, { redirect: "manual
 const cookieOf = (r: Response) => r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 /** demo-login cookie for a seeded user id: 1 admin, 2 อาจารย์ ก., 3 อาจารย์ ข., 6 = 679990003, 62 = 679990111 */
 const as = async (user: number) => cookieOf(await get(`/demo-login?user=${user}`));
+
+// ---------------------------------------------------------------- a server without DEMO_AUTH=1 (any host): the demo sign-in is closed
+const front = await (await get("/")).text();
+if (front.includes("ยังไม่เปิดให้เข้าสู่ระบบ")) {
+  check("no PIN and no shortcut on the front page", !front.includes("PIN") && !front.includes("<form"));
+  check("/demo-login gives no session", cookieOf(await get("/demo-login?user=1")) === "");
+  for (const path of ["/admin", "/admin/courses", "/instructor", "/instructor/export", "/roster", "/requests", "/me"]) {
+    const statuses = await Promise.all([1, 2, 6].map(async (u) => (await get(path, `demo_user=${u}`)).status));
+    check(`${path} with a typed cookie is refused`, statuses.every((s) => [303, 307, 401, 403].includes(s)), statuses.join());
+  }
+  for (const key of [KEY, "demo-anest-sim-key-0001"]) {
+    const r = await fetch(`${URL}/api/v1/events`, { method: "POST", headers: { "x-api-key": key }, body: "{}" });
+    check(`the known key ${key} is refused`, r.status === 401, String(r.status));
+  }
+  console.log(`
+closed server: ${passed} passed, ${failures.length} failed · sign-in is off here, so the role pages were NOT tested (use pnpm demo)`);
+  process.exit(failures.length ? 1 : 0);
+}
 
 // ---------------------------------------------------------------- pages per role
 check("GET / 200", (await get("/")).status === 200);
@@ -58,6 +76,7 @@ check("student cannot open the outcomes page", [303, 307].includes((await get("/
 check("student sees confirmed outcomes only", anestHtml.includes("ผลตาม Learning outcome") && !anestHtml.includes("วินิจฉัยและจัดการเหตุการณ์ระหว่างผ่าตัดได้"));
 const outClean = outA.replaceAll("<!-- -->", "");
 check("outcome page: pass count, coverage table, students to help", /ผ่าน \d+ จาก \d+ คน/.test(outClean) && outClean.includes("ตารางความครอบคลุม") && outClean.includes("ดูคนที่ยังไม่ผ่าน"));
+check("student can read what is stored and who sees it; an instructor page does not show that card", /ใครเห็นบ้าง[\s\S]*อาจารย์[\s\S]*เห็นชื่อ รหัส คะแนน/.test(anestHtml) && !aMultiHtml.includes("ใครเห็นบ้าง"));
 check("student sees passed or not for each outcome", /ผ่านแล้ว|ยังไม่ผ่าน/.test(anestHtml));
 const NOTE = "ลองทบทวน WHO checklist";
 check("a comment reaches its student and nobody else", anestHtml.includes(NOTE) && !anestHtml.includes("ส่งความเห็น") && !scamMe.includes(NOTE));
@@ -279,12 +298,21 @@ const allRounds = await get(`/instructor/export?course=${courses[0]}&rounds=all`
 const allText = await allRounds.text();
 check("CSV all rounds: one row per round", allRounds.status === 200 && /^\uFEFF?student_code,round_no,/.test(allText) && allText.trim().split("\r\n").length > 1,
   `status ${allRounds.status} ${allText.slice(0, 80)}`);
+// a round played at 01:30 in Thailand belongs to that day, not to the day before (UTC)
+const night = { participant: { student_code: "679990109" }, activity: "spot_the_scam:main", attempt: crypto.randomUUID() };
+await post([{ ...night, event: "topic_completed", event_id: "t", occurred_at: "2026-12-14T01:00:00+07:00", payload: { topic: "sms_bank", value: 0 } }, { ...night, event: "attempt_completed", event_id: "end", occurred_at: "2026-12-14T01:30:00+07:00", payload: {} }]);
+check("CSV shows the day in Thai time", (await (await get(`/instructor/export?course=${trialId}&rounds=all`, insA)).text()).split("\r\n").some((l) => l.startsWith("679990109,") && l.includes(",2026-12-14,")));
 check("instructor heatmap has code search", instructorHtml.includes('type="search"'));
 
 // P-45a: non-destructive check that the admin page exposes the demo reset and Spot the Scam quick-fill controls
 const adminHtml45 = await (await get("/admin", admin)).text();
 check("admin exposes Spot the Scam demo reset and quick-fill",
   adminHtml45.includes("รีเซ็ตเกมนี้เพื่อเดโมเพิ่มเกมสด") && adminHtml45.includes("ใส่ตัวอย่าง Spot the Scam"));
+
+// what Postgres would refuse in an address or a cookie must not become a 500
+const oddOnes = await Promise.all([get("/admin?lg=a%00", admin), get("/instructor?course=99999999999999999999", insA), get("/instructor/students/a%00", insA),
+  get("/admin", "demo_user=99999999999999999999"), get("/demo-login?user=99999999999999999999")]);
+check("odd values in an address or a cookie never give a 500", oddOnes.every((r) => r.status < 500), oddOnes.map((r) => r.status).join());
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

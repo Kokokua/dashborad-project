@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import type { User } from "./auth";
-import { MAX_FUTURE_MS, loadFramework, scoreAttemptInDb } from "./ingest";
+import { MAX_FUTURE_MS, loadFramework, scoreAttempts } from "./ingest";
 
 type Q = Pick<PGlite, "query">;
 
@@ -86,7 +86,7 @@ function attemptId(gameId: string, participantId: string, at: string) {
 /** For an instructor of the section. Saves every round or none. Run inside a transaction; with dryRun nothing is written. */
 export async function importResults(db: Q, o: { user: Pick<User, "id" | "role">; courseId: number; text: string; dryRun: boolean }): Promise<ImportOutcome> {
   const course = (await db.query<{ game_id: string }>(
-    "select c.game_id from course c join course_instructor ci on ci.course_id = c.id where c.id = $1 and ci.user_id = $2", [o.courseId, o.user.id])).rows[0];
+    "select c.game_id from course c join course_instructor ci on ci.course_id = c.id join game g on g.id = c.game_id where c.id = $1 and ci.user_id = $2 for share of g", [o.courseId, o.user.id])).rows[0];
   if (!course || o.user.role !== "instructor") return { ok: false, errors: ["คุณไม่ได้สอน section นี้"] };
   const gameId = course.game_id, fw = await loadFramework(db, gameId);
   const leaves = fw.topics.filter((t) => t.metric != null).map((t) => t.code);
@@ -105,17 +105,19 @@ export async function importResults(db: Q, o: { user: Pick<User, "id" | "role">;
   const fresh = withId.filter((r) => !old.has(r.id));
   const missing = fresh.reduce((n, r) => n + leaves.length - r.values.length, 0);
   if (!o.dryRun) {
-    for (const r of fresh) {
-      await db.query("insert into attempt (id, participant_id, activity_id, started_at, completed_at, status) values ($1, $2, $3, $4, $4, 'completed')", [r.id, r.participant, activity.id, r.at]);
-      const events = [{ type: "attempt_started", event_id: "csv:start", payload: {} },
-        ...r.values.map((v) => ({ type: "topic_completed", event_id: `csv:${v.topic}`, payload: { topic: v.topic, value: v.value } })),
-        { type: "attempt_completed", event_id: "csv:end", payload: {} }];
-      await db.query(
-        `insert into event (attempt_id, type, event_id, occurred_at, payload)
-         select $1, x.type, x.event_id, $2, x.payload from jsonb_to_recordset($3::jsonb) as x(type text, event_id text, payload jsonb)`, [r.id, r.at, JSON.stringify(events)]);
-      await scoreAttemptInDb(db, gameId, r.id);
-      await db.query("insert into ingest_log (game_id, status, reason, event_type) values ($1, 'accepted', 'นำเข้าจาก CSV 1 รอบ', 'csv_import')", [gameId]);
-    }
+    await db.query(
+      `insert into attempt (id, participant_id, activity_id, started_at, completed_at, status)
+       select x.id, x.participant, $2, x.at, x.at, 'completed' from jsonb_to_recordset($1::jsonb) as x(id uuid, participant uuid, at timestamptz)`,
+      [JSON.stringify(fresh.map(({ id, participant, at }) => ({ id, participant, at }))), activity.id]);
+    const events = fresh.flatMap(({ id, at, values }) => [{ type: "attempt_started", event_id: "csv:start", payload: {} },
+      ...values.map((v) => ({ type: "topic_completed", event_id: `csv:${v.topic}`, payload: { topic: v.topic, value: v.value } })),
+      { type: "attempt_completed", event_id: "csv:end", payload: {} }].map((e) => ({ ...e, id, at })));
+    await db.query(
+      `insert into event (attempt_id, type, event_id, occurred_at, payload)
+       select x.id, x.type, x.event_id, x.at, x.payload from jsonb_to_recordset($1::jsonb) as x(id uuid, type text, event_id text, at timestamptz, payload jsonb)`,
+      [JSON.stringify(events)]);
+    await scoreAttempts(db, gameId, fresh.map((r) => r.id));
+    await db.query("insert into ingest_log (game_id, status, reason, event_type) select $1, 'accepted', 'นำเข้าจาก CSV 1 รอบ', 'csv_import' from generate_series(1, $2::int)", [gameId, fresh.length]);
   }
   return { ok: true, dryRun: o.dryRun, rounds: fresh.length, students: new Set(fresh.map((r) => r.student)).size, already: old.size, missing };
 }

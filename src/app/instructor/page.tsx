@@ -2,27 +2,19 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
+import { afterComment, latestComments, type LastComment } from "@/lib/comments";
 import { setResultFormat } from "@/lib/courses";
 import { getDb } from "@/lib/db";
 import { formId } from "@/lib/form";
+import { FOLLOW_UP, followUpReasons } from "@/lib/scoring";
 import { courseOverview, getCompetencies, gradeLetters, instructorCourses, type StudentRow } from "@/lib/queries";
 import { Card, GradeBadge, PageTitle, ScoreBar, Shell, Stat, fmt, fmtDate } from "@/components/ui";
 import { GradeBars, SkillRadarSwitch } from "@/components/charts";
+import { CriteriaNote } from "@/components/criteria-note";
 import { Heatmap } from "@/components/heatmap";
 import { getPhases } from "@/lib/queries";
 import { ResultFormatForm } from "@/components/result-format";
 import { INSTRUCTOR_NAV } from "./nav";
-
-const AT_RISK_SCORE = 60;
-const DROP = 5;
-
-function riskReasons(s: StudentRow, below: number): string[] {
-  const out: string[] = [];
-  if (s.attempts === 0) out.push("ยังไม่เคยเล่นจบ");
-  if (s.latest != null && s.latest < below) out.push(`คะแนนล่าสุดต่ำกว่า ${below}`);
-  if (s.latest != null && s.previous != null && s.latest - s.previous <= -DROP) out.push(`ลดลง ${s.previous - s.latest} คะแนน`);
-  return out;
-}
 
 async function saveFormat(form: FormData) {
   "use server";
@@ -35,6 +27,32 @@ async function saveFormat(form: FormData) {
 
 /** Bars of the distribution card: letters, S and U, or score ranges, as the section shows its results. */
 const RANGES = [["80–100", 80], ["70–79", 70], ["60–69", 60], ["50–59", 50], ["0–49", 0]] as const;
+
+const FIRST = 12; // a year of medical students can be a few hundred: show who to look at first, fold the rest
+
+function FollowUpCards({ list, courseId, said }: { list: { s: StudentRow; why: string[] }[]; courseId: number; said: Map<string, LastComment> }) {
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {list.map(({ s, why }) => {
+        const c = said.get(s.participant_id);
+        return (
+        <li key={s.participant_id}>
+          <Link href={`/instructor/students/${s.participant_id}?course=${courseId}`} className="flex items-start gap-3 rounded-lg border border-line p-3 hover:border-accent">
+            <GradeBadge grade={s.grade} />
+            <span className="min-w-0">
+              <span className="block font-medium tabular">{s.student_code} <span className="text-sm text-muted">· {fmt(s.latest)} คะแนน</span></span>
+              <span className="mt-1 flex flex-wrap gap-1">
+                {why.map((w) => <span key={w} className="rounded-full bg-[#f8e0de] px-2 py-0.5 text-xs text-bad">{w}</span>)}
+              </span>
+              {c && <span className="mt-1 block text-xs text-muted">ความเห็นล่าสุด {fmtDate(c.created_at)} · {afterComment(c, s.last_played)}</span>}
+            </span>
+          </Link>
+        </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export default async function InstructorPage({ searchParams }: { searchParams: Promise<{ course?: string; game?: string; saved?: string; error?: string }> }) {
   const user = await requireRole("instructor");
@@ -49,12 +67,10 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
     return <Shell user={user} nav={INSTRUCTOR_NAV}><Card><p className="text-muted">ยังไม่มีรายวิชาที่คุณสอน · รอเจ้าหน้าที่เพิ่มคุณเป็นผู้สอนของ section</p></Card></Shell>;
   }
 
-  const [o, comps, phases, letters] = await Promise.all([courseOverview(course.id), getCompetencies(course.game_id), getPhases(course.game_id), gradeLetters(course.game_id)]);
+  const [said, o, comps, phases, letters] = await Promise.all([latestComments(await getDb(), course.id), courseOverview(course.id), getCompetencies(course.game_id), getPhases(course.game_id), gradeLetters(course.game_id)]);
   const played = o.students.filter((s) => s.attempts > 0);
   const avgLatest = played.length ? played.reduce((a, s) => a + (s.latest ?? 0), 0) / played.length : null;
-  const riskBelow = course.result_format === "su" ? course.pass_mark : AT_RISK_SCORE; // everyone with U is on the follow-up list
-  const atRisk = o.students.map((s) => ({ s, why: riskReasons(s, riskBelow) })).filter((x) => x.why.length)
-    .sort((a, b) => (a.s.latest ?? -1) - (b.s.latest ?? -1));
+  const riskBelow = course.result_format === "su" ? course.pass_mark : FOLLOW_UP.below; // everyone with U is on the follow-up list
   const format = course.result_format;
   const groupOf = (s: StudentRow) => (format === "score" ? RANGES.find(([, min]) => (s.latest ?? 0) >= min)![0] : s.grade);
   const grades = (format === "score" ? RANGES.map(([name]) => name) : format === "su" ? ["S", "U"] : letters).map((g) => {
@@ -65,6 +81,10 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
   const cohortComp = new Map(o.cohort.competency.map((c) => [c.competency_id, c.score]));
   const cohortPhase = new Map(o.cohort.phase.map((p) => [p.phase_id, p.score]));
   const heat = new Map(o.heat.map((h) => [`${h.participant_id}:${h.competency_id}`, h.score]));
+  const atRisk = o.students
+    .map((s) => ({ s, why: followUpReasons({ ...s, skills: comps.map((c) => ({ name: c.short_name, score: heat.get(`${s.participant_id}:${c.id}`) ?? null })) }, riskBelow) }))
+    .filter((x) => x.why.length).sort((a, b) => (a.s.latest ?? -1) - (b.s.latest ?? -1));
+  const [flagged, notPlayed] = [atRisk.filter((x) => x.s.attempts > 0), atRisk.filter((x) => x.s.attempts === 0)];
   const heatRows = o.students.map((s) => ({
     id: s.participant_id, code: s.student_code, latest: s.latest, grade: s.grade, best: s.best, average: s.average,
     attempts: s.attempts, lastPlayed: fmtDate(s.last_played), skills: comps.map((c) => heat.get(`${s.participant_id}:${c.id}`) ?? null),
@@ -114,13 +134,14 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
 
       {saved && <p role="status" className="mb-4 rounded-md bg-[#e3f1e4] px-3 py-2 text-sm text-good">บันทึกรูปแบบผลแล้ว นักศึกษาใน section นี้เห็นแบบใหม่ทันที</p>}
       {error && <p role="alert" className="mb-4 rounded-md bg-[#f8e0de] px-3 py-2 text-sm text-bad">ไม่ได้บันทึก: {error}</p>}
+      <CriteriaNote gameId={course.game_id} of="course" id={course.id} viewer="staff" />
       <ResultFormatForm key={course.id} courseId={course.id} rule={course} action={saveFormat} />
 
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="นักศึกษาในรายวิชา" value={course.students} hint={`เล่นจบแล้ว ${played.length} คน`} />
           <Stat label="คะแนนเฉลี่ยรอบล่าสุด" value={fmt(avgLatest)} hint="เฉลี่ยจากคนที่เล่นแล้ว" />
-          <Stat label="ควรติดตาม" value={<span className={atRisk.length ? "text-bad" : ""}>{atRisk.length}</span>} hint={`คะแนน < ${riskBelow}, ลดลง ≥ ${DROP} หรือยังไม่เล่นจบ`} />
+          <Stat label="ควรติดตาม" value={<span className={atRisk.length ? "text-bad" : ""}>{atRisk.length}</span>} hint={`รวม < ${riskBelow}, ลดลง ≥ ${FOLLOW_UP.drop}, มีทักษะ < ${FOLLOW_UP.skillBelow} หรือยังไม่เล่นจบ`} />
           <Stat label="ทักษะที่รุ่นอ่อนที่สุด" value={<span className="text-lg">{weakest?.c.name ?? "–"}</span>}
             hint={weakest ? `เฉลี่ย ${fmt(weakest.s)} คะแนน` : undefined} />
         </div>
@@ -157,23 +178,25 @@ export default async function InstructorPage({ searchParams }: { searchParams: P
         </div>}
 
         {o.students.length > 0 && <Card title="นักศึกษาที่ควรติดตาม"
-          sub={`เข้าข้อใดข้อหนึ่ง: คะแนนรอบล่าสุดต่ำกว่า ${riskBelow}${course.result_format === "su" ? " (เส้นผ่านของ S/U)" : ""} · ลดลงจากรอบก่อนตั้งแต่ ${DROP} คะแนน · ยังไม่เคยเล่นจบ (กฎตายตัว ไม่ใช่การทำนาย) · เรียงจากคะแนนล่าสุดต่ำไปสูง คลิกเพื่อดูรายละเอียดรายคน`}>
-          {atRisk.length === 0 ? <p className="text-sm text-muted">ไม่มี</p> : (
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {atRisk.map(({ s, why }) => (
-                <li key={s.participant_id}>
-                  <Link href={`/instructor/students/${s.participant_id}?course=${course.id}`} className="flex items-start gap-3 rounded-lg border border-line p-3 hover:border-accent">
-                    <GradeBadge grade={s.grade} />
-                    <span className="min-w-0">
-                      <span className="block font-medium tabular">{s.student_code} <span className="text-sm text-muted">· {fmt(s.latest)} คะแนน</span></span>
-                      <span className="mt-1 flex flex-wrap gap-1">
-                        {why.map((w) => <span key={w} className="rounded-full bg-[#f8e0de] px-2 py-0.5 text-xs text-bad">{w}</span>)}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          sub={`เข้าข้อใดข้อหนึ่ง: คะแนนรอบล่าสุดต่ำกว่า ${riskBelow}${course.result_format === "su" ? " (เส้นผ่านของ S/U)" : ""} · ลดลงจากรอบก่อนตั้งแต่ ${FOLLOW_UP.drop} คะแนน · มีทักษะใดต่ำกว่า ${FOLLOW_UP.skillBelow} · ยังไม่เคยเล่นจบ (กฎตายตัว ไม่ใช่การทำนาย) · เรียงจากคะแนนล่าสุดต่ำไปสูง คลิกเพื่อดูรายละเอียดรายคน`}>
+          {atRisk.length === 0 && <p className="text-sm text-muted">ไม่มี</p>}
+          <FollowUpCards list={flagged.slice(0, FIRST)} courseId={course.id} said={said} />
+          {flagged.length > FIRST && (
+            <details className="print-open mt-2">
+              <summary className="cursor-pointer text-sm font-medium text-accent">ดูอีก {flagged.length - FIRST} คน</summary>
+              <div className="mt-2"><FollowUpCards list={flagged.slice(FIRST)} courseId={course.id} said={said} /></div>
+            </details>
+          )}
+          {notPlayed.length > 0 && (
+            <details className="print-open mt-3 text-sm">
+              <summary className="cursor-pointer font-medium text-bad">ยังไม่เคยเล่นจบ {notPlayed.length} คน</summary>
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {notPlayed.map(({ s }) => {
+                  const c = said.get(s.participant_id);
+                  return <span key={s.participant_id}><Link href={`/instructor/students/${s.participant_id}?course=${course.id}`} className="tabular text-accent hover:underline">{s.student_code}</Link>{c && <span className="text-xs text-muted"> (ความเห็นล่าสุด {fmtDate(c.created_at)} · {afterComment(c, null)})</span>}</span>;
+                })}
+              </p>
+            </details>
           )}
         </Card>}
 

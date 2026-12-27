@@ -64,6 +64,14 @@ h1, h2, h3 {
 
 .tabular { font-variant-numeric: tabular-nums; }
 
+/* fingers need 24px (WCAG 2.5.8); padding on a link inside text grows the target without moving the text */
+@layer base {
+  @media (pointer: coarse) {
+    summary, button, select, label:has([type="checkbox"], [type="radio"]) { min-height: 24px; }
+    a { padding-block: 5px; }
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -79,4 +87,9 @@ h1, h2, h3 {
   body { background: #fff; }
   main { max-width: none !important; padding: 0 !important; }
   section { break-inside: avoid; }
+}
+
+/* a folded list is still printed in full */
+@media print {
+  .print-open::details-content { content-visibility: visible; block-size: auto; }
 }

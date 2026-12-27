@@ -2,6 +2,7 @@ import Link from "next/link";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { requireRole } from "@/lib/auth";
+import { cleanText } from "@/lib/form";
 import { IssueKey } from "@/components/issue-key";
 import { ImportGame } from "@/components/import-game";
 import { revokeKey, resetDemoGame } from "./key-actions";
@@ -23,7 +24,7 @@ const PERIODS = [["", "ทั้งหมด"], ["1", "24 ชั่วโมง"
 const select = "rounded-lg border border-field bg-surface px-2 py-1.5 text-sm";
 
 type Param = string | string[] | undefined;
-const first = (v: Param) => (Array.isArray(v) ? v[0] : v) || undefined; // ?lg=a&lg=b arrives as an array
+const first = (v: Param) => cleanText((Array.isArray(v) ? v[0] : v) ?? "") || undefined; // ?lg=a&lg=b arrives as an array
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ lg?: Param; ls?: Param; ld?: Param }> }) {
   const user = await requireRole("admin");

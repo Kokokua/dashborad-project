@@ -38,7 +38,7 @@ pnpm demo       # dashboard http://localhost:3000 + เกม http://localhost:3
 |---|---|
 | `GAME_PORT` | `3001` |
 | `DASHBOARD_URL` | `http://localhost:3000` |
-| `GAME_API_KEY` | `demo-spot-the-scam-key-0001` (key สมมติที่ dashboard สร้างไว้ตอน seed) |
+| `GAME_API_KEY` | `demo-spot-the-scam-key-0001` (key สมมติที่ dashboard สร้างไว้ตอน seed ใช้ได้เฉพาะตอนเปิด dashboard ด้วย `pnpm demo` หรือ `pnpm dev`) |
 | `DEMO_PIN` | `1234` |
 
 ## ทดสอบอัตโนมัติ

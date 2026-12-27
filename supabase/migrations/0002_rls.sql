@@ -25,6 +25,24 @@ language sql stable security definer set search_path = public as $$
   where ci.user_id = (select id from current_app_user())
 $$;
 
+create or replace function taught_courses() returns setof int
+language sql stable security definer set search_path = public as $$
+  select course_id from course_instructor where user_id = (select id from current_app_user())
+$$;
+
+-- rounds the current user may see: own rounds, or rounds of a game they teach, played by their own students
+create or replace function visible_attempts() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select a.id from attempt a join participant p on p.id = a.participant_id where p.user_id = (select id from current_app_user())
+  union
+  select a.id
+  from attempt a
+  join activity ac on ac.id = a.activity_id
+  join enrollment e on e.participant_id = a.participant_id
+  join course c on c.id = e.course_id and c.game_id = ac.game_id
+  where c.id in (select taught_courses())
+$$;
+
 alter table participant        enable row level security;
 alter table attempt            enable row level security;
 alter table event              enable row level security;
@@ -39,10 +57,10 @@ create policy participant_read on participant for select
   using (id in (select visible_participants()));
 
 create policy attempt_read on attempt for select
-  using (participant_id in (select visible_participants()));
+  using (id in (select visible_attempts()));
 
 create policy event_read on event for select
-  using (is_admin() or attempt_id in (select id from attempt));   -- inherits attempt_read
+  using (attempt_id in (select id from attempt));   -- inherits attempt_read; staff check a round through the server, which hides codes
 
 create policy topic_result_read on topic_result for select
   using (attempt_id in (select id from attempt));
@@ -61,8 +79,13 @@ create policy app_user_read on app_user for select
     or id in (select p.user_id from participant p where p.id in (select visible_participants()))
   );
 
+-- nobody needs the login e-mail of someone else in a browser
+revoke select on app_user from anon, authenticated;
+grant select (id, student_code, display_name, role, can_edit_framework) on app_user to authenticated;
+
 create policy enrollment_read on enrollment for select
-  using (participant_id in (select visible_participants()));
+  using (course_id in (select taught_courses())
+    or participant_id in (select id from participant where user_id = (select id from current_app_user())));
 
 create policy ingest_log_admin on ingest_log for select using (is_admin());
 

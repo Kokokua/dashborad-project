@@ -23,7 +23,8 @@ export function band(score: number | null | undefined) {
 /** A–F or S/U next to a score. Nothing when the section shows the score only, or when there is no result yet. */
 export function GradeBadge({ grade: g }: { grade: string | null | undefined }) {
   if (!g) return null;
-  const tone = "ABS".includes(g) ? "bg-[#e3f1e4] text-good" : g === "C" ? "bg-[#fbeed6] text-warn" : "bg-[#f8e0de] text-bad";
+  // the colour of the scores behind it (band above), so a 74 and its B look the same; a game may use B+
+  const tone = "AS".includes(g[0]) ? "bg-[#e3f1e4] text-good" : "BC".includes(g[0]) ? "bg-[#fbeed6] text-warn" : "bg-[#f8e0de] text-bad";
   return <span className={`inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1 text-sm font-semibold ${tone}`} role="img" aria-label={`ผล ${g}`}>{g}</span>;
 }
 
